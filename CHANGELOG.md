@@ -14,6 +14,10 @@
 - Contributions start only after an owner or admin of the network accepted the terms that cover Player Intelligence, and only kinds Intel Cloud asks for are collected. Off with `cloud.contribute-player-intel: false` or for the whole network in the dashboard. A one-time console notice says what is sent. `/cg player status` and `/cg providers` show their state and the connected ban plugins.
 - New API `ConnectionGuardApi.registerPunishmentFeed(source)` for other moderation plugins. [Punishment feeds](docs/ADMISSION_API.md#punishment-feeds).
 
+### Connection probe (Velocity)
+
+- Velocity: with signals on, an observe-only connection probe measures each login (TCP segment size and options, ping gap, client brand, address typed, Bedrock device, locale against country, login timing, new accounts, accounts and shared skins per prefix) and sends only counts per value and verdict, so the data can show which traits are worth building into detection. It never blocks and adds no request; unlinked servers do not run it. `experimental.connection-probe.enabled: true` runs it anywhere, with `/cg probe` and an optional local journal. [Details](docs/CLOUD.md#connection-probe-counts-velocity).
+
 ## 0.6.2 — 2026-11-28
 
 - Changed: Connection Guard Intel's privacy-relay and hosting networks now count as VPN by default. `provider.local.connectionguard-intel.relay` defaults to `VPN` in new installations and files without the key; an explicit `relay: ALLOW` is kept. The new `provider.local.connectionguard-intel.hosting` defaults to `BLOCK`, also on existing installations with Intel enabled; `REVIEW` restores review-only hosting, including Blackbox confirmation. An allowed relay or booster node inside a hosting range keeps its own setting. Existing installations see one console notice.
