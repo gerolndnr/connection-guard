@@ -21,8 +21,12 @@ The plugin works fully without it. No account is required to use Connection Guar
 | State | Sent to `api.connectionguard.net` | Never sent |
 | --- | --- | --- |
 | Off | Nothing | — |
-| On, not linked (default) | Anonymous install ID, platform and version, plugin and Java version, mode (OBSERVE/ENFORCE), totals per interval (checks, admitted, refused, VPN found, cache hits, latency p50/p95, counts per country and reason), provider health (attempts, answers, local daily usage; no keys); from 0.6.2 [network signals](#network-signals) (IPv4 /24 or IPv6 /48 prefixes with counts) | Player IPs, UUIDs, names, API keys, webhook URLs, console commands |
-| Linked, terms accepted | Additionally, one entry per check: time, IP, verified UUID, verdict and reason, what each provider said (country, ASN, ISP, risk), matched rules | API keys, player names, console commands |
+| On, not linked (default) | Anonymous install ID, platform and version, plugin and Java version, mode (OBSERVE/ENFORCE), totals per interval (checks, admitted, refused, VPN found, cache hits, latency p50/p95, counts per country and reason), provider health (attempts, answers, local daily usage; no keys) | Player IPs, UUIDs, names, network signals, API keys, webhook URLs, console commands |
+| Linked, terms accepted | Additionally, one entry per check: time, IP, verified UUID where available, verdict and reason, what each provider said (country, ASN, ISP, risk), matched rules and, from 0.6.2, the name reported at login if available; [network signals](#network-signals) if enabled | API keys, console commands |
+| Linked, [Player Intelligence](PLAYER_INTELLIGENCE.md) on (default) | Additionally, to `/v1/intel/lookup`: the UUID of each admitted player whose account this server verified, and of each `/cg player` lookup | IP addresses and names in lookups |
+| Linked, terms covering Player Intelligence accepted, [contributions](PLAYER_INTELLIGENCE.md#contributions) on (default) | Additionally, to `/v1/intel/contributions`: for verified players who joined, UUID, name, verification, signed skin, address class and, only for an address no source marked as VPN, relay or hosting, the address; punishments of supported ban plugins as UUID, type, time, end, IP ban yes or no and reason category, and early revocations; first a request without player data asking whether the network contributes | Reason texts, staff names, server names, the address of an IP ban, rules |
+
+The hosted Cloud only stores a reported name if the network has accepted the [data processing agreement of 28 November 2026](https://connectionguard.net/dpa) or a later version covering it. Otherwise it discards the name on receipt and keeps the rest of the decision. An authorised network owner or admin can accept from the dashboard banner. The Decisions search matches stored names; an unverified identity is marked “Not verified”.
 
 The exact wire format is open source: `packages/protocol` in `gerolndnr/connection-guard-cloud`.
 
@@ -46,7 +50,7 @@ With network signals on, Velocity servers also measure each login's connection, 
 - **What is sent:** per six-hour window, how often each value occurred on logins Connection Guard judged VPN, hosting or clean or could not judge, for example "segment size of a WireGuard tunnel: 40 on VPN logins, 2 on clean ones". Never a single login, address, prefix, account, name, skin or locale. Windows with fewer than five logins wait for the next one.
 - **Local state:** `experiments/key` (a random key) and `experiments/seen-accounts` (keyed hashes of accounts seen, at most 200,000) so new accounts can be told apart. The per-login records are held in memory for the window only.
 - **Purpose:** to measure which of these traits identify VPNs and proxies, before any of them is used for detection.
-- **Storage:** the hosted Cloud keeps the windows 90 days and only reads them as totals across servers.
+- **Storage:** the hosted Cloud sums each day's windows into daily totals per value the next day and deletes the windows; the daily totals are kept 90 days and read only as totals across servers.
 - **Local experiment:** `experimental.connection-probe.enabled: true` runs the probe on any Velocity server, logs one line per player and can keep a local journal (`ci/fixtures/connection-probe/README.md`); that journal is never sent.
 
 - **Storage:** entries are kept 30 days, hourly totals 13 months, unlinked installs without contact are deleted after 30 days. Data is stored in the EU.
@@ -157,7 +161,7 @@ existing installations must opt in. Daily background HTTPS downloads contact
 https://intel.connectionguard.net/ without transmitting player IPs, UUIDs or names.
 All four lists activate together after ECDSA P-256 signature, size and SHA-256
 verification. Missing/unlisted/stale data is UNKNOWN (default72h); VPN/TOR blocks,
-HOSTING only enriches, and RELAY defaults to ALLOW with a separate VPN option.
+RELAY (Cloudflare WARP, iCloud Private Relay) and HOSTING count as VPN by default (`relay: VPN`, `hosting: BLOCK`); `relay: ALLOW` and `hosting: REVIEW` restore the earlier behaviour.
 Endpoint/key are bundled and cannot be managed remotely. See
 [local setup, precedence, attribution and test boundaries](LOCAL_DATA.md#built-in-connection-guard-intel-060).
 Cloud source `connectionguard-intel` uses the coordinated optional source fields

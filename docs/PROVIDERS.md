@@ -43,8 +43,9 @@ recipient. Geo remains Disabled on new installs. ip-check.net and IP-API remain 
 Order: `[zowi, blackbox, ipquery, proxycheck, ipcheck, ip-api]`; entries alone do not
 enable sources. Existing choices/order/keys and missing-order compatibility remain.
 
-zowi is run by the developer of FoxGate; its conservative local 60/minute cap is
-unchanged. Burst exhaustion uses the other selected providers, whose detection
+zowi is run by the developer of FoxGate. New files set `minute-budget: auto`: 80 % of
+the per-minute limit zowi announces in `X-RateLimit-Limit` (250 on 22 Nov 2026, so 200),
+and 60/minute until the first answer. Existing files keep their number. Burst exhaustion uses the other selected providers, whose detection
 coverage can differ. Review the recipient information below. The recommendation
 is an explicit operator choice; independent detection/FPR and login latency of
 this exact candidate require new measurements. [Details](PROVIDER_RESILIENCE.md).
@@ -106,7 +107,7 @@ existing installations must opt in. Daily background HTTPS downloads contact
 https://intel.connectionguard.net/ without transmitting player IPs, UUIDs or names.
 All four lists activate together after ECDSA P-256 signature, size and SHA-256
 verification. Missing/unlisted/stale data is UNKNOWN (default72h); VPN/TOR blocks,
-HOSTING only enriches, and RELAY defaults to ALLOW with a separate VPN option.
+RELAY (Cloudflare WARP, iCloud Private Relay) and HOSTING count as VPN by default (`relay: VPN`, `hosting: BLOCK`); `relay: ALLOW` and `hosting: REVIEW` restore the earlier behaviour.
 Endpoint/key are bundled and cannot be managed remotely. See
 [local setup, precedence, attribution and test boundaries](LOCAL_DATA.md#built-in-connection-guard-intel-060).
 Cloud source `connectionguard-intel` uses the coordinated optional source fields

@@ -1,9 +1,51 @@
 # Changelog
 
-## Unreleased — 0.6.2
+## Unreleased
+
+### Player Intelligence
+
+- New module next to VPN and Geo detection, for servers linked to Connection Guard Cloud: when Connection Guard admits a login whose account it verified, the player's report is requested from Intel Cloud right away, and staff with `connectionguard.notify.player-intel` are told about its flags, for example a ban in force on other networks or public ban lists. It only informs: no deny, kick, delay or command, and reports never feed rules. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).
+- On by default (`behavior.player-intelligence`), but an unlinked server never sends a UUID, and the hosted cloud answers only after an owner or admin of the network accepted the terms that cover it. The lookup sends the UUID only: no IP, no name.
+- Only verified accounts are looked up: online-mode logins and UUIDs from proxy forwarding Connection Guard verified. Offline-mode, Floodgate and unverified forwarded UUIDs are skipped.
+- Sections that are still being fetched are asked again after the delay Intel Cloud names; only new flags are announced. `notify-severity: notice` also announces notices.
+- New `/cg player <player|UUID>` (whole report) and `/cg player status` (`connectionguard.command.player`); `/cg providers` shows the module's counters.
+- Replaces Account Intelligence of earlier development builds, which asked Mizan directly. Intel Cloud now asks Mizan; `behavior.account.*`, `provider.account.*` and `provider.cache.expiration.account` are ignored and can be removed.
+- Linked servers contribute to Intel Cloud, so a ban on one network shows up on the next as a count, never with the network's name: logins of verified players (UUID, name, Mojang-signed skin, and the address for alt-account counts only where no source marked it as VPN, relay or hosting; Intel Cloud hashes it at once) and the bans, mutes, warnings and kicks of LiteBans, AdvancedBan and BanManager, read directly, and of LibertyBans through its addon. The reason is sorted into a category on the server (cheating, evasion, chat and others, in several languages); the reason text and staff names are never sent. [Contributions](docs/PLAYER_INTELLIGENCE.md#contributions).
+- Contributions start only after an owner or admin of the network accepted the terms that cover Player Intelligence, and only kinds Intel Cloud asks for are collected. Off with `cloud.contribute-player-intel: false` or for the whole network in the dashboard. A one-time console notice says what is sent. `/cg player status` and `/cg providers` show their state and the connected ban plugins.
+- New API `ConnectionGuardApi.registerPunishmentFeed(source)` for other moderation plugins. [Punishment feeds](docs/ADMISSION_API.md#punishment-feeds).
+
+### Connection probe (Velocity)
+
+- Velocity: with signals on, an observe-only connection probe measures each login (TCP segment size and options, ping gap, client brand, address typed, Bedrock device, locale against country, login timing, new accounts, accounts and shared skins per prefix) and sends only counts per value and verdict, so the data can show which traits are worth building into detection. It never blocks and adds no request; unlinked servers do not run it. `experimental.connection-probe.enabled: true` runs it anywhere, with `/cg probe` and an optional local journal. [Details](docs/CLOUD.md#connection-probe-counts-velocity).
+
+## 0.6.2 — 2026-11-28
+
+- Changed: Connection Guard Intel's privacy-relay and hosting networks now count as VPN by default. `provider.local.connectionguard-intel.relay` defaults to `VPN` in new installations and files without the key; an explicit `relay: ALLOW` is kept. The new `provider.local.connectionguard-intel.hosting` defaults to `BLOCK`, also on existing installations with Intel enabled; `REVIEW` restores review-only hosting, including Blackbox confirmation. An allowed relay or booster node inside a hosting range keeps its own setting. Existing installations see one console notice.
+- Added: Connection Guard Intel's `P2P` label (exits of peer-to-peer VPNs: VPN Gate, Mysterium, Hola, Urban VPN) and `provider.local.connectionguard-intel.p2p`, default `VPN`: such an exit counts as VPN. `ALLOW` leaves the label informational. `/cg explain` names the label.
+
+### Player names in the dashboard
+
+- Linked servers can send the name reported at login with each decision, including offline-mode and pre-authentication decisions. The hosted dashboard stores and lets you search it only after an authorised owner or admin accepts the [updated data processing agreement](https://connectionguard.net/dpa) for the network. The dashboard marks names from unverified identities. Successfully received older decisions without a stored name are not backfilled.
+- Names go only to the built-in cloud observer: addon decision observers and the public `DecisionObservation` stay without names. Unlinked servers send none. An older cloud API that rejects the field gets the same batch again without names, and no names until restart. [Cloud](docs/CLOUD.md).
+
+### Player in rich webhooks
+
+- New opt-in `include-player: true` on an EMBED webhook destination (`behavior.vpn.send-webhook` / `behavior.geo.send-webhook`) adds a Player field with the reported name and trusted UUID. Moderators who use manual DENY rules as bans can now see in Discord who was refused, not only that someone was. Default `false`; existing configurations send the same payload as before.
+- Same rules as `include-ip`: one combined VPN+geo message includes the player only when both destinations opt in; the footer says whether it was included. Names are shown literally (no Discord formatting or mentions). This setting applies only to rich webhooks. [Webhooks](docs/WEBHOOKS.md#know-who-was-refused).
+
+### Join waves
+
+- New files check a join wave instead of admitting most of it unchecked. Lookups wait on the network, not the CPU, yet new files ran 8 workers with a queue of 64 and at most 128 checks at once. In a wave of 1,000 joins within 20 seconds that admitted about 85 % of players without a check, as UNKNOWN under the OPEN failure policy. New files use 32 workers, a queue of 256 and at most 512 checks at once; missing keys use the same values. Existing files keep theirs.
+- A single slow answer no longer pauses a service for 30 seconds. Until now one HTTP timeout opened that source's circuit at once, so in a join wave one IPQuery answer over 1,500 ms left most later players unchecked. Timeouts now count toward `lookup.circuit.failures` (3 in a row by default) like other errors. Explicit rate limits (HTTP 429) and used-up quotas still pause the source at once. This applies to existing files too.
+- New: `minute-budget: auto` follows 80 % of the per-minute limit a service announces in `X-RateLimit-Limit` (at most 1,000), and the built-in cap until it has announced one. New files use it for zowi, which announced 250 a minute on 22 Nov 2026, so the local cap becomes 200 instead of 60. A number still sets a fixed cap, so existing files are unchanged.
+
+### Hanging services
+
+- A login no longer waits out one HTTP timeout per hanging service. The VPN check asked its services strictly one after another, so with zowi, Blackbox and IPQuery all hanging a home player waited 3 × 1.5 s = 4.5 s before getting in under the OPEN failure policy (measured on 22 Nov 2026, the same in 0.6.1). A service that has not answered after `provider.vpn-failover.hedge-ms` (default 300 ms) is now joined by the next one; the first answer still decides. With every service hanging the wait drops to about 2.1 s, and a slow first service no longer delays a fast second one. New files get 300 ms; existing files keep asking one after another until `hedge-ms` is added (0 is the old order).
 
 ### Provider responses
 
+- zowi is asked for its security-only answer (`feature=security`), the mode its operator introduced for detection. It carries the same VPN, proxy, Tor and hosting flags without geolocation and registry data, which Connection Guard never read. Parsing, order, budgets and deadlines are unchanged. In a check on 22 Nov 2026 (30 Tor exits, each asked in both modes), the median answer took 177 ms instead of 648 ms (90th percentile 211 ms instead of 1,201 ms; slowest 388 ms instead of 3,239 ms, above the 1,500 ms HTTP timeout), and the flags were identical for 30 of 30 addresses.
 - Fixed: an IPQuery answer for an address without an announcing network (`AS0`) was treated as a provider failure. Its VPN, proxy and Tor verdict is now used. Reserved zero ASN metadata is treated as absent across providers; malformed and out-of-range ASN values remain errors.
 - Fixed: a vpnapi.io answer without a `security` verdict crashed its parser. It now counts as an invalid response from that source.
 
@@ -30,7 +72,6 @@
 
 - Cloud sync of linked servers carries network signals. `cloud.contribute-signals: auto` enables them for new links; existing links stay off on upgrade unless the operator explicitly sets `true` (unlinked servers send none): per IPv4 /24 or IPv6 /48 prefix, counts of logins, distinct accounts, VPN-positive checks, refusals, logins of banned accounts and operator allowances. Never a full address, account, name or rule; at most 512 prefixes per six-hour window. Intel aggregates them across servers to find shared exits such as residential proxies.
 - `cloud.contribute-signals: false` turns them off. Existing installations get a one-time console notice; `/cg cloud status` shows the state. An older Cloud API that rejects the field gets one same-batch retry without it. [Details](docs/CLOUD.md#network-signals).
-- Velocity: with signals on, an observe-only connection probe measures each login (TCP segment size and options, ping gap, client brand, address typed, Bedrock device, locale against country, login timing, new accounts, accounts and shared skins per prefix) and sends only counts per value and verdict, so the data can show which traits are worth building into detection. It never blocks and adds no request; unlinked servers do not run it. `experimental.connection-probe.enabled: true` runs it anywhere, with `/cg probe` and an optional local journal. [Details](docs/CLOUD.md#connection-probe-counts-velocity).
 
 ### Intel labels: boosters, mobile carriers, shared exits
 

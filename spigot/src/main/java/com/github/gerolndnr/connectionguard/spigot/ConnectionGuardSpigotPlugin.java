@@ -144,6 +144,9 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
         // 6. Register bukkit listener
         getServer().getPluginManager().registerEvents(new AsyncPlayerPreLoginListener(), this);
         getServer().getPluginManager().registerEvents(new com.github.gerolndnr.connectionguard.spigot.listener.CloudDashboardNoticeListener(), this);
+        com.github.gerolndnr.connectionguard.spigot.listener.PlayerIntelligenceListener.install(platformTasks);
+        getServer().getPluginManager().registerEvents(new com.github.gerolndnr.connectionguard.spigot.listener.PlayerIntelligenceListener(), this);
+        com.github.gerolndnr.connectionguard.spigot.listener.BanPluginListeners.install(this, getLogger());
 
         // 7. Register commands
         getCommand("connectionguard").setExecutor(new ConnectionGuardSpigotCommand());
@@ -157,6 +160,7 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
     public void onDisable() {
         if (metrics != null) metrics.close();
         if (platformTasks != null) platformTasks.close();
+        com.github.gerolndnr.connectionguard.spigot.listener.BanPluginListeners.uninstall();
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();

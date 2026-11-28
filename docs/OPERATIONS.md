@@ -12,9 +12,9 @@ This page describes the 0.6.0 candidate; stable 0.5.1 is still the published rel
 
 The following table describes the released 0.6.0 defaults; stable 0.5.1 used 2500ms for HTTP. In 0.6.0,
 `lookup.http-timeout-ms` defaults to **1500 ms** (whole HTTP call, connect and read).
-An explicitly configured value is retained. A transport timeout opens that source's
-circuit immediately, without waiting for `lookup.circuit.failures`; the existing
-30s pause and one half-open probe remain. Used-up quotas and open circuits are
+An explicitly configured value is retained. Since 0.6.2 a transport timeout counts
+toward `lookup.circuit.failures` (3 in a row by default) like other errors; before,
+a single timeout opened the circuit at once. The 30s pause and one half-open probe remain. Used-up quotas and open circuits are
 rejected locally before any transport job is allocated. Available fallback sources
 continue to be tried; multiple previously untested hanging sources can therefore
 take more than two seconds together, within the unchanged 5000ms login ceiling.
@@ -28,11 +28,12 @@ These bounds are not a promise that every outage login completes within 300ms.
 | `lookup.queue-capacity` | 64 | Maximum queued transport jobs |
 | `lookup.max-inflight` | 128 | Maximum distinct active VPN/geo lookup keys |
 | `lookup.circuit.failures` | 3 | Failures before temporarily pausing a source |
+| `provider.vpn-failover.hedge-ms` | 300 in new files, 0 when missing | Since 0.6.2: a service still silent after this long is joined by the next one in the order; the first answer decides. 0 asks strictly one after another |
 | `lookup.circuit.pause-ms` | 30000 | Circuit pause; 429 honors a longer numeric Retry-After/X-Ttl |
 
 The same canonical IP shares each ongoing VPN lookup and each ongoing geo lookup; cancelling one caller does not cancel everyone else. IPv4-mapped IPv6 addresses map to IPv4. No hostname resolution is offered in the new operations commands. Limits bound this plugin's work; they are not network-level DDoS protection.
 
-Each enabled `provider.vpn.<name>` can set `daily-budget` and `minute-budget`; `provider.geo` supports them too. Zero means no locally imposed limit. Default ProxyCheck limit is 100/day without a key, 1000/day with one; free IP-API is capped at 45/minute. VPN and geo calls to the same native service share one quota counter and the stricter nonzero configured limit. When both select ProxyCheck they also share one v2 `vpn=1&asn=1` response and one reservation per physical request. Daily counters reset at UTC midnight and when the plugin process restarts, so they are local estimates; other servers and tools also consume account quotas. Account-wide remaining quota is **not** reported. Quota exhaustion yields UNKNOWN. Numeric provider 429 backoff is bounded to one hour. Errors, queues and missing fields retain a reason code; 30-second log cooldowns avoid a repeated provider warning for each player.
+Each enabled `provider.vpn.<name>` can set `daily-budget` and `minute-budget`; `provider.geo` supports them too. Zero means no locally imposed limit. `minute-budget: auto` follows 80 % of the per-minute limit the service announces in `X-RateLimit-Limit` (at most 1,000), and the built-in cap until it has announced one; new files use it for zowi. Default ProxyCheck limit is 100/day without a key, 1000/day with one; free IP-API is capped at 45/minute. VPN and geo calls to the same native service share one quota counter and the stricter nonzero configured limit. When both select ProxyCheck they also share one v2 `vpn=1&asn=1` response and one reservation per physical request. Daily counters reset at UTC midnight and when the plugin process restarts, so they are local estimates; other servers and tools also consume account quotas. Account-wide remaining quota is **not** reported. Quota exhaustion yields UNKNOWN. Numeric provider 429 backoff is bounded to one hour. Errors, queues and missing fields retain a reason code; 30-second log cooldowns avoid a repeated provider warning for each player.
 
 Commands and permissions:
 
@@ -46,6 +47,7 @@ Commands and permissions:
   `connectionguard.command.local`. See [local data setup and limits](LOCAL_DATA.md).
 - `/cg stats` — current workers/queue/inflight/shared/rejected counters; `connectionguard.command.stats`.
 - `/cg explain <IPv4/IPv6>` — active VPN votes/status/cache age and geo status, may consume API quota; `connectionguard.command.explain`.
+- `/cg player <player|UUID>|status` — [Player Intelligence](PLAYER_INTELLIGENCE.md) report or counters, from Intel Cloud for linked servers; informs only; `connectionguard.command.player`.
 
 `doctor` does not prove network access without a real lookup. Check the observed client IP against a controlled test client; an apparently public IP alone cannot prove forwarding configuration.
 

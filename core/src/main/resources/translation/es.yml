@@ -18,6 +18,7 @@ messages:
   vpn-webhook: '%NAME% (%IP%) se ha clasificado como usuario de VPN al intentar conectarse.'
   geo-block: '&7Las conexiones desde &b%COUNTRY% &7están &bprohibidas &7en este servidor.'
   geo-notify: '&bConnection Guard &7| &e%NAME% &7(%IP%) se ha marcado por la &eregla de país &7(&e%COUNTRY%&7, %CITY%).'
+  player-intel-notify: '&bConnection Guard &7| &e%NAME% &7- %FLAGS%&7. No es una prueba: /cg player %NAME%'
   geo-webhook: '%NAME% (%IP%, %ISP%) intentó conectarse desde %CITY%, %COUNTRY%.'
   info:
     is-vpn: '&bSí'
@@ -40,6 +41,7 @@ messages:
   - ' &7- /cg &fallow &7| &fdeny &7| &fexempt &7(reglas con ámbito y caducidad)'
   - ' &7- /cg &flocal status &7(estado de los datos locales)'
   - ' &7- /cg &fcloud &7status | link | sync | settings | reset-settings | enable | disable'
+  - ' &7- /cg &fplayer &7<&fJugador&7/&fUUID&7> | status (Player Intelligence, solo aviso)'
   invalid-argument: '&bConnection Guard &7| &7Indica el nombre o UUID de un jugador conectado, o una dirección IP.'
   access-denied: Conexión rechazada por las reglas de acceso del servidor.
   external-denied: Conexión rechazada por la comprobación de acceso configurada.
@@ -50,6 +52,40 @@ messages:
 ops:
   permission: No tienes permiso para este comando.
   explain-usage: 'Uso: /cg explain <dirección IPv4/IPv6>'
+  player-usage: 'Uso: /cg player <jugador desde el reinicio | UUID> o /cg player status'
+  player-off: 'Player Intelligence está desactivado (behavior.player-intelligence.enabled en config.yml).'
+  player-unknown: 'Jugador desconocido: usa el nombre de un jugador que haya entrado desde el último reinicio, o un UUID.'
+  player-uncheckable: 'Solo las cuentas Java premium (UUID de modo online) tienen un informe.'
+  player-not-linked: 'Player Intelligence es para servidores vinculados a Connection Guard Cloud. Vincula este servidor con /cg cloud link.'
+  player-agreement: 'Player Intelligence empieza cuando un propietario o administrador de tu red acepta las condiciones actuales en el panel.'
+  player-outdated: 'Esta versión de Connection Guard es demasiado antigua para Intel Cloud. Actualiza el plugin.'
+  player-unavailable: 'Player Intelligence no disponible ({0}). Inténtalo más tarde.'
+  player-header: 'Player Intelligence de {0}:'
+  player-flag: '- [{0}] {1}'
+  player-no-flags: 'Sin avisos.'
+  player-punishments: 'Sanciones: {0} baneos y {1} silencios activos, {2} baneos en total; {3} otras redes; {4} en los últimos 30 días.'
+  player-punishment: '  - {0} por {1} ({2}), {3} hasta {4}{5}'
+  player-crowd: 'una red vinculada'
+  player-active: ', activo'
+  player-revoked: ', levantado antes de tiempo'
+  player-account: 'Cuenta: vista por primera vez {0}, existe al menos desde {1}; {2} cambios de nombre.'
+  player-names: '  Nombres: {0}'
+  player-reactivated: '  De vuelta el {0} tras {1} días sin verse.'
+  player-hypixel: 'Hypixel: nivel {0}, primer inicio {1}; BedWars FKDR {2}, SkyWars KDR {3}.'
+  player-wynncraft: 'Wynncraft: primera entrada {0}, {1} horas jugadas.'
+  player-playtime: 'Tiempo de juego en redes vinculadas en los últimos 30 días: {0} min.'
+  player-anomaly: '  - {0}'
+  player-alts: 'Alts: en {0} listas públicas; evasión de baneo en {1} y bots en {2} otras redes; {3} otras cuentas desde la misma dirección doméstica (30 días).'
+  player-servers: 'Servidores: visto en {0} redes vinculadas durante {1} días, {2} de ellos en los últimos 30; en las listas de jugadores de {3} servidores públicos.'
+  player-label-punishments: 'Sanciones'
+  player-label-account: 'Cuenta'
+  player-label-gameplay: 'Juego'
+  player-label-alts: 'Alts'
+  player-label-servers: 'Servidores'
+  player-pending: '{0}: todavía se está consultando; vuelve a ejecutar el comando en {1} s.'
+  player-missing: '{0}: ninguna fuente pudo responder.'
+  player-sources: 'Fuentes: {0}'
+  player-not-proof: 'Los informes son afirmaciones de otros servidores y listas públicas, no pruebas. Decide tú; Player Intelligence nunca rechaza un inicio de sesión.'
   literal: Usa una dirección IPv4/IPv6, no un nombre de host.
   usage: 'Uso: /cg {0}'
   explain-unavailable: Explicación no disponible (detalles ocultos).
@@ -57,6 +93,7 @@ ops:
   intel-label-booster: 'Etiqueta de Intel BOOSTER: un nodo de booster para juegos (Mudfish). Los jugadores lo usan para mejorar el ping; decide provider.local.connectionguard-intel.booster.'
   intel-label-mobile: 'Etiqueta de Intel MOBILE: un operador móvil detrás de CGNAT. Muchos jugadores comparten esta dirección; un baneo por IP o una comprobación de multicuentas por IP afecta a inocentes.'
   intel-label-shared: 'Etiqueta de Intel SHARED: varios servidores de Connection Guard ven muchas cuentas desde esta red. Revísala; puede ser un proxy usado para multicuentas.'
+  intel-label-p2p: 'Etiqueta de Intel P2P: una salida de una VPN peer-to-peer (VPN Gate, Mysterium, Hola, Urban VPN), normalmente la conexión doméstica de otro usuario. Decide provider.local.connectionguard-intel.p2p.'
   no-provider-attempts: Todavía no se han registrado consultas a proveedores.
   cache-health: Para comprobar el estado hace falta una consulta real. Este comando no consume cuota de API.
   identity-authority: La confianza declarada/global no es una autoridad verificada para permisos temporales.
@@ -101,6 +138,7 @@ webhook:
     decision: Decisión
     checks: Comprobaciones
     address: Dirección de conexión (activada explícitamente)
+    player: Jugador (activado explícitamente)
     votes: Fuentes de voto observadas
     rules: Reglas seleccionadas / sin resolver
     admission: Comprobaciones externas de acceso
@@ -144,7 +182,12 @@ webhook:
     Válido hasta: {10}'
   address-included: incluida explícitamente
   address-redacted: oculta
-  footer: 'Fuentes: {0}/{1}. Dirección {2}; se omiten nombres/UUID/textos del proveedor. Mejor esfuerzo; sin reintento.'
+  player: 'Nombre informado: {0}
+
+    UUID de confianza: {1}'
+  player-included: incluidos explícitamente
+  player-redacted: omitidos
+  footer: 'Fuentes: {0}/{1}. Dirección {2}; nombre/UUID del jugador {3}; se omiten textos del proveedor. Mejor esfuerzo; sin reintento.'
   not-supplied: no indicado
   source-label: 'Fuente {0}: {1}'
 cloud:

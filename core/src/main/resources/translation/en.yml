@@ -18,6 +18,7 @@ messages:
   vpn-webhook: '%NAME% (%IP%) tried to connect with a vpn.'
   geo-block: '&7It looks like you are connecting from &b%COUNTRY%&7, which is &bnot allowed&7 on this server.'
   geo-notify: '&bConnection Guard &7| &e%NAME% &7(%IP%) was &egeo-flagged&7 (&e%COUNTRY%&7, %CITY%).'
+  player-intel-notify: '&bConnection Guard &7| &e%NAME% &7- %FLAGS%&7. Not proof: /cg player %NAME%'
   geo-webhook: '%NAME% (%IP%, %ISP%) tried to connect from %CITY%, %COUNTRY%.'
   help:
   - '&bConnection Guard &7| &7Overview of commands'
@@ -31,6 +32,7 @@ messages:
   - ' &7- /cg &fallow &7| &fdeny &7| &fexempt &7(scoped rules with expiry)'
   - ' &7- /cg &flocal status &7(local data readiness)'
   - ' &7- /cg &fcloud &7status | link | sync | settings | reset-settings | enable | disable'
+  - ' &7- /cg &fplayer &7<&fPlayer&7/&fUUID&7> | status (Player Intelligence, informs only)'
   info:
     text:
     - '&bConnection Guard &7| &7Query result for &b%INPUT%'
@@ -50,6 +52,40 @@ messages:
 ops:
   permission: You do not have permission for this command.
   explain-usage: 'Usage: /cg explain <literal IPv4/IPv6>'
+  player-usage: 'Usage: /cg player <player who joined since the restart | UUID> or /cg player status'
+  player-off: 'Player Intelligence is off (behavior.player-intelligence.enabled in config.yml).'
+  player-unknown: 'Unknown player: use the name of a player who joined since the last restart, or a UUID.'
+  player-uncheckable: 'Only premium Java accounts (online-mode UUID) have a report.'
+  player-not-linked: 'Player Intelligence is for servers linked to Connection Guard Cloud. Link this server with /cg cloud link.'
+  player-agreement: 'Player Intelligence starts once an owner or admin of your network accepts the current terms in the dashboard.'
+  player-outdated: 'This Connection Guard version is too old for Intel Cloud. Please update the plugin.'
+  player-unavailable: 'Player Intelligence unavailable ({0}). Try again later.'
+  player-header: 'Player Intelligence for {0}:'
+  player-flag: '- [{0}] {1}'
+  player-no-flags: 'No flags.'
+  player-punishments: 'Punishments: {0} bans and {1} mutes in force, {2} bans on record; {3} other networks; {4} in the last 30 days.'
+  player-punishment: '  - {0} for {1} ({2}), {3} until {4}{5}'
+  player-crowd: 'a linked network'
+  player-active: ', in force'
+  player-revoked: ', lifted early'
+  player-account: 'Account: first seen {0}, exists at least since {1}; {2} name changes.'
+  player-names: '  Names: {0}'
+  player-reactivated: '  Back on {0} after {1} days without a sighting.'
+  player-hypixel: 'Hypixel: level {0}, first login {1}; BedWars FKDR {2}, SkyWars KDR {3}.'
+  player-wynncraft: 'Wynncraft: first join {0}, {1} hours played.'
+  player-playtime: 'Playtime on linked networks in the last 30 days: {0} min.'
+  player-anomaly: '  - {0}'
+  player-alts: 'Alts: on {0} public lists; ban evasion on {1} and bots on {2} other networks; {3} other accounts from the same home address (30 days).'
+  player-servers: 'Servers: seen on {0} linked networks on {1} days, {2} of them in the last 30; in the player lists of {3} public servers.'
+  player-label-punishments: 'Punishments'
+  player-label-account: 'Account'
+  player-label-gameplay: 'Gameplay'
+  player-label-alts: 'Alts'
+  player-label-servers: 'Servers'
+  player-pending: '{0}: still being fetched; run the command again in {1} s.'
+  player-missing: '{0}: no source could answer.'
+  player-sources: 'Sources: {0}'
+  player-not-proof: 'Reports are claims of other servers and public lists, not proof. Decide yourself; Player Intelligence never denies a login.'
   literal: Use a literal IPv4/IPv6 address.
   usage: 'Usage: /cg {0}'
   explain-unavailable: Explanation unavailable (details redacted).
@@ -57,6 +93,7 @@ ops:
   intel-label-booster: 'Intel label BOOSTER: a gaming booster node (Mudfish). Players tunnel through it for a better ping; provider.local.connectionguard-intel.booster decides.'
   intel-label-mobile: 'Intel label MOBILE: a mobile carrier behind carrier-grade NAT. Many players share this address, so an IP ban or IP-based alt check hits innocent players.'
   intel-label-shared: 'Intel label SHARED: several Connection Guard servers see many accounts from this network. Review it; it may be a proxy used for alt accounts.'
+  intel-label-p2p: 'Intel label P2P: an exit of a peer-to-peer VPN (VPN Gate, Mysterium, Hola, Urban VPN), usually someone else''s home connection. provider.local.connectionguard-intel.p2p decides.'
   no-provider-attempts: No provider attempts recorded yet.
   cache-health: health requires an actual lookup. This command does not spend API quota.
   identity-authority: declared/global trust is not verified temporary-grant authority.
@@ -100,6 +137,7 @@ webhook:
     decision: Decision
     checks: Checks
     address: Connection address (explicit opt-in)
+    player: Player (explicit opt-in)
     votes: Observed voting sources
     rules: Selected / unresolved rules
     admission: External admission checks
@@ -141,7 +179,12 @@ webhook:
     Source expiry: {10}'
   address-included: included by opt-in
   address-redacted: redacted
-  footer: 'Sources shown: {0}/{1}. Address {2}; names/UUIDs/provider text omitted. Best effort; no delivery retry.'
+  player: 'Reported name: {0}
+
+    Trusted UUID: {1}'
+  player-included: included by opt-in
+  player-redacted: omitted
+  footer: 'Sources shown: {0}/{1}. Address {2}; player name/UUID {3}; provider text omitted. Best effort; no delivery retry.'
   not-supplied: not supplied
   source-label: '{0} source: {1}'
 cloud:

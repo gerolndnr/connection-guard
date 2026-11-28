@@ -28,8 +28,10 @@ final class CloudClient {
 
     CloudClient(URI endpoint, String pluginVersion) {
         this.endpoint = endpoint;
-        this.userAgent = "ConnectionGuard/" + pluginVersion.replaceAll("[^A-Za-z0-9._-]", "");
+        this.userAgent = userAgent(pluginVersion);
     }
+
+    static String userAgent(String pluginVersion) { return "ConnectionGuard/" + pluginVersion.replaceAll("[^A-Za-z0-9._-]", ""); }
 
     static final class Reply {
         final int status;

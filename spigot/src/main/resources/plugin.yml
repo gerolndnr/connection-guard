@@ -8,6 +8,9 @@ folia-supported: true
 softdepend:
   - LuckPerms
   - floodgate
+  - LiteBans
+  - AdvancedBan
+  - BanManager
 permissions:
   connectionguard.command.profile:
     default: op
@@ -20,6 +23,10 @@ permissions:
   connectionguard.command.policy.activate:
     default: op
   connectionguard.command.policy.capture:
+    default: op
+  connectionguard.command.player:
+    default: op
+  connectionguard.notify.player-intel:
     default: op
 commands:
   connectionguard:

@@ -78,7 +78,7 @@ public final class CloudSync {
     private volatile long lastSyncAt;
     private JsonObject pending;
     private final Object pendingLock = new Object();
-    private boolean legacyStatus, legacyCoverageStatus, legacyHintStatus, legacySignals, legacyProbe;
+    private boolean legacyStatus, legacyCoverageStatus, legacyHintStatus, legacySignals, legacyProbe, legacyNames;
     private static volatile boolean errorsUnsupported;
     private volatile boolean errorReportsEnabled;
     private volatile boolean signalsEnabled;
@@ -127,6 +127,7 @@ public final class CloudSync {
                     current.signalsEnabled = next.contributeSignals;
                     current.signalsAutomatic = next.automaticSignals;
                     current.recorder.contributeSignals(current.contributing());
+                    com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.configure(next.contributePlayerIntel);
                     synchronized (current.pendingLock) {
                         if (!current.errorReportsEnabled && current.pending != null) current.pending.remove("errors");
                         if (!current.contributing() && current.pending != null) { current.pending.remove("signals"); current.pending.remove("probe"); }
@@ -176,6 +177,7 @@ public final class CloudSync {
             sync.manualRequest = null;
         }
         sync.saveJoinNotices();
+        com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.stop();
         DecisionObservers.setInternal(null);
         sync.recorder.acceptEvents(false);
         if (sync.scheduled != null) sync.scheduled.cancel(true);
@@ -204,6 +206,15 @@ public final class CloudSync {
         JsonObject unchecked = status.has("vpn_unchecked_allowed") ? status.getAsJsonObject("vpn_unchecked_allowed") : null;
         return status.has("local_address_logins") || unchecked != null && (unchecked.has("signals") || unchecked.has("families"));
     }
+    private static boolean hasNames(JsonObject body) {
+        if (body == null || !body.has("events")) return false;
+        for (JsonElement e : body.getAsJsonArray("events")) if (e.getAsJsonObject().has("name")) return true;
+        return false;
+    }
+    private static void stripNames(JsonObject body) {
+        if (body == null || !body.has("events")) return;
+        for (JsonElement e : body.getAsJsonArray("events")) e.getAsJsonObject().remove("name");
+    }
     private static void stripHints(JsonObject status) {
         status.remove("local_address_logins");
         if (!status.has("vpn_unchecked_allowed")) return;
@@ -226,6 +237,7 @@ public final class CloudSync {
         firstRunNotice();
         errorReportNotice();
         signalsNotice();
+        com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.start(new IntelCloudContributionSink(), settings.contributePlayerIntel, dir, log);
         DecisionObservers.setInternal(recorder);
         schedule(FIRST_DELAY + new Random().nextInt(10));
     }
@@ -459,6 +471,13 @@ public final class CloudSync {
             lastError = "cloud API does not yet support connection-probe counts";
             return MIN_DELAY;
         }
+        if (reply.status == 400 && !legacyNames && hasNames(pending)) {
+            // Older APIs reject the reported player name (strict event schema); keep the same batch without names.
+            legacyNames = true;
+            synchronized (pendingLock) { stripNames(pending); }
+            lastError = "cloud API does not yet support player names";
+            return MIN_DELAY;
+        }
         if (reply.status == 400 && !legacySignals && request.has("signals")) {
             // Older APIs reject the network signals; keep the same batch and sequence without them.
             legacySignals = true;
@@ -540,6 +559,8 @@ public final class CloudSync {
             // Linking starts the first signal window; unlinking drops the open one and any unsent one.
             recorder.contributeSignals(contributing());
             if (!nowClaimed) synchronized (pendingLock) { if (pending != null) { pending.remove("signals"); pending.remove("probe"); } }
+            // Player Intelligence contributions collected while linked never leave after an unlink.
+            if (!nowClaimed) com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.unlinked();
             signalsNotice();
         }
         if (!nowClaimed && url != null && changed) showConsoleNotice();
@@ -594,6 +615,7 @@ public final class CloudSync {
         JsonArray events = new JsonArray();
         batch.events.forEach(events::add);
         body.add("events", events);
+        if (legacyNames) stripNames(body);
         if (batch.signals != null && !legacySignals && claimed && batch.signals.getAsJsonArray("prefixes").size() > 0) body.add("signals", batch.signals);
         if (batch.probe != null && !legacyProbe && claimed && batch.probe.getAsJsonArray("counts").size() > 0) body.add("probe", batch.probe);
         JsonArray results = new JsonArray();
@@ -831,6 +853,23 @@ public final class CloudSync {
         return sync == null || sync.claimed ? Optional.empty() : Optional.ofNullable(sync.linkUrl);
     }
     public static synchronized Optional<String> linkUrl(String source) { return linkUrl().map(url -> CloudLinkNotice.sourced(url, source)); }
+
+    /** Where and as whom Player Intelligence may ask Intel Cloud; only for this install's own endpoint. */
+    static final class IntelAccess {
+        final String endpoint, bearer, userAgent;
+        IntelAccess(String endpoint, String bearer, String userAgent) { this.endpoint = endpoint; this.bearer = bearer; this.userAgent = userAgent; }
+    }
+
+    /**
+     * Endpoint and install credential for Intel Cloud, or null unless the API confirmed that this server is linked.
+     * Reads volatile state only, so it never waits on a sync in progress.
+     */
+    static IntelAccess intelAccess() {
+        CloudSync sync = current;
+        if (sync == null || sync.closed || !sync.linkStateKnown || !sync.claimed) return null;
+        CloudCredentials held = sync.credentials;
+        return held == null ? null : new IntelAccess(sync.settings.endpoint.toString(), held.bearer(), CloudClient.userAgent(sync.pluginVersion));
+    }
 
     public static synchronized boolean isRunning() { return current != null; }
     /** Whether this server contributes to Connection Guard Intel now (linked, signals on). Lock-free: observers ask it. */
