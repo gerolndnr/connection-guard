@@ -52,7 +52,14 @@ class ProbeCountsTest {
         Map<String, Long> c = counts(window);
         assertEquals(3, c.get("all|all|vpn")); assertEquals(1, c.get("all|all|hosting")); assertEquals(1, c.get("all|all|unlabelled"));
         assertEquals(3, c.get("mss_class|wireguard|vpn"));
-        assertEquals(3, c.get("ping_gap|<80|vpn"));
+        assertEquals(3, c.get("ping_gap|<60|vpn"));
+        assertEquals(1, window.get("schema").getAsInt());
+        // The three VPN logins share one combination; the two single ones wait until two more logins have theirs.
+        assertEquals(3, c.get("joint|t2umyuj|vpn"));
+        assertEquals(1, c.keySet().stream().filter(key -> key.startsWith("joint|")).count());
+        assertEquals(2, counts.waitingCombinations());
+        assertEquals(3, c.get("acct_logins_window|<2|vpn"));
+        assertEquals(3, c.get("positive_sources|0|vpn"));
         assertEquals(3, c.get("brand|fabric|vpn"));
         assertEquals(1, c.get("brand|other|hosting"), "free text never leaves: unknown brands are 'other'");
         assertEquals(3, c.get("locale_country_mismatch|true|vpn"));
@@ -69,6 +76,68 @@ class ProbeCountsTest {
         assertEquals(0, counts.size(), "records are forgotten once drained");
     }
 
+    @Test void jointCodesNameEachCoarseSignal() {
+        assertEquals("s0mvnnj", ProbeCounts.joint(record("{\"joined\":true,\"complete\":true,\"days_running\":9,\"new_acct\":false,\"session\":\"match\","
+                + "\"tcp\":{\"mss_class\":\"standard\"},\"ping\":{\"gap_ms\":4},\"client\":{\"brand\":\"vanilla\",\"locale\":\"de_de\"},"
+                + "\"verdict\":{\"country\":\"DE\"}}")));
+        assertEquals("t3xbuye", ProbeCounts.joint(record("{\"joined\":true,\"complete\":false,\"days_running\":9,\"new_acct\":true,\"session\":\"mismatch\","
+                + "\"tcp\":{\"mss_class\":\"wireguard\"},\"ping\":{\"gap_ms\":120},\"client\":{\"brand\":\"Geyser\"}}")));
+        assertEquals("a1uouun", ProbeCounts.joint(record("{\"joined\":false,\"session\":\"skipped\",\"tcp\":{\"mss_class\":\"ds_lite\"},"
+                + "\"ping\":{\"gap_ms\":25},\"client\":{\"brand\":\"weird\"}}")));
+        assertEquals("uuuuuun", ProbeCounts.joint(record("{}")));
+    }
+
+    @Test void rareCombinationsWaitUntilThreeLoginsHaveThemOrAreSuppressed() {
+        ProbeCounts counts = new ProbeCounts();
+        String rare = "{\"joined\":true,\"complete\":true,\"session\":\"mismatch\",\"tcp\":{\"mss_class\":\"tunnel\"}}";
+        String common = "{\"joined\":true,\"complete\":true,\"tcp\":{\"mss_class\":\"standard\"}}";
+        counts.add(record(rare)); for (int i = 0; i < 4; i++) counts.add(record(common));
+        Map<String, Long> first = counts(counts.drain());
+        assertEquals(4, first.get("joint|suuuuuj|unlabelled"));
+        assertNull(first.get("joint|tuxuuuj|unlabelled"), "one login with this combination is not sent");
+        assertEquals(1, first.get("mss_class|tunnel|unlabelled"), "single-signal counts are unaffected");
+        for (int w = 0; w < 2; w++) { counts.add(record(rare)); for (int i = 0; i < 4; i++) counts.add(record(common)); }
+        Map<String, Long> second = counts(counts.drain());
+        assertEquals(3, second.get("joint|tuxuuuj|unlabelled"), "sent once three logins had it, across windows");
+        // A combination that never reaches three is counted as suppressed after JOINT_CARRY_WINDOWS windows.
+        counts.add(record("{\"joined\":false,\"tcp\":{\"mss_class\":\"pppoe\"}}"));
+        Long suppressed = null;
+        for (int w = 0; w < ProbeCounts.JOINT_CARRY_WINDOWS && suppressed == null; w++) {
+            for (int i = 0; i < 5; i++) counts.add(record(common));
+            suppressed = counts(counts.drain()).get("joint|_suppressed|unlabelled");
+        }
+        assertEquals(1L, suppressed);
+        assertEquals(0, counts.waitingCombinations());
+    }
+
+    @Test void foldingKeepsEverySignalsTotalPerLabel() {
+        Map<String, Long> c = new TreeMap<>();
+        for (int v = 0; v < 400; v++) { c.put("protocol|" + v + "|vpn", (long) v + 1); c.put("protocol|" + v + "|clean", 2L); }
+        c.put("mss_class|standard|clean", 7L); c.put("mss_class|tunnel|vpn", 3L); c.put("all|all|vpn", 9L);
+        long vpn = c.entrySet().stream().filter(e -> e.getKey().startsWith("protocol|") && e.getKey().endsWith("|vpn")).mapToLong(Map.Entry::getValue).sum();
+        ProbeCounts.fold(c, 600);
+        assertTrue(c.size() <= 600, String.valueOf(c.size()));
+        assertEquals(vpn, c.entrySet().stream().filter(e -> e.getKey().startsWith("protocol|") && e.getKey().endsWith("|vpn")).mapToLong(Map.Entry::getValue).sum());
+        assertEquals(800L, c.entrySet().stream().filter(e -> e.getKey().startsWith("protocol|") && e.getKey().endsWith("|clean")).mapToLong(Map.Entry::getValue).sum());
+        assertTrue(c.containsKey("protocol|" + ProbeCounts.OTHER + "|vpn"));
+        assertTrue(c.containsKey("protocol|399|vpn"), "the most frequent values stay");
+        assertEquals(7L, c.get("mss_class|standard|clean")); assertEquals(9L, c.get("all|all|vpn"));
+    }
+
+    @Test void beyondTheRecordLimitAWindowKeepsAUniformSample() {
+        ProbeCounts counts = new ProbeCounts(new Random(7));
+        int total = ProbeCounts.MAX_RECORDS * 3;
+        for (int i = 0; i < total; i++) counts.add(record("{\"joined\":true,\"complete\":true,\"family\":" + (i < total / 2 ? 4 : 6) + "}"));
+        assertEquals(ProbeCounts.MAX_RECORDS, counts.size());
+        JsonObject window = counts.drain();
+        assertEquals(total, window.get("logins").getAsLong());
+        assertEquals(total - ProbeCounts.MAX_RECORDS, window.get("overflow").getAsLong());
+        Map<String, Long> c = counts(window);
+        // First come, first kept would give only IPv4 logins; the sample keeps both halves.
+        double share = c.get("family|6|unlabelled") / (double) ProbeCounts.MAX_RECORDS;
+        assertTrue(share > 0.45 && share < 0.55, String.valueOf(share));
+    }
+
     @Test void smallWindowsWaitAndFailedSyncsComeBack() {
         ProbeCounts counts = new ProbeCounts();
         for (int i = 0; i < 4; i++) counts.add(record("{\"joined\":true,\"complete\":true,\"tcp\":{\"mss_class\":\"standard\"}}"));
@@ -82,6 +151,7 @@ class ProbeCountsTest {
         assertEquals(5, again.get("mss_class|standard|unlabelled"));
         assertEquals(1, again.get("mss_class|pppoe|unlabelled"));
         assertEquals(6, again.get("all|all|unlabelled"));
+        assertEquals(5, again.get("joint|suuuuuj|unlabelled"), "a restored combination row comes back too");
         counts.add(record("{}")); counts.clear();
         assertNull(counts.drain());
     }

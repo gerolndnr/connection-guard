@@ -86,9 +86,11 @@ def features(r, net):
         "tcp_sack": tcp.get("sack"),
         "peer_wscale": tcp.get("peer_wscale"),
         # A2: ping gap
-        "ping_gap": bucket(ping.get("gap_ms"), [10, 20, 40, 80, 150]),
+        "ping_gap": bucket(ping.get("gap_ms"), [5, 10, 20, 30, 40, 60, 80, 150, 300]),
+        "ping_min": bucket(ping.get("min_ms"), [10, 25, 50, 100, 200]),
         "proxy_suspected": ping.get("proxy_suspected"),
         "tcp_rttvar": bucket(tcp.get("rttvar_ms"), [2, 5, 10, 25]),
+        "tcp_rtt": bucket(tcp.get("rtt_ms", tcp.get("login_rtt_ms")), [10, 25, 50, 100, 200]),
         # B8: reverse DNS class
         "ptr": r.get("ptr"),
         # A3: session check (Mojang saw the join from another network)
@@ -116,7 +118,30 @@ def features(r, net):
     skin = client.get("skin")
     if skin and r.get("_skin_accounts", 0) >= 3:
         out["skin_shared_by_3plus_accounts"] = True
+    if r.get("acct") and r.get("_acct_logins"):
+        out["acct_logins_window"] = bucket(r["_acct_logins"], [2, 3, 6])
+    if r.get("verdict"):
+        positive = sum(1 for s in verdict.get("sources", []) if s.get("status") == "POSITIVE")
+        out["positive_sources"] = ">=2" if positive >= 2 else str(positive)
+    out["joint"] = joint(r)
     return {k: v for k, v in out.items() if v is not None}
+
+
+def joint(r):
+    """The same code as ProbeCounts.joint (schema 1): segment size, ping gap, session check, brand, locale, new account, login."""
+    tcp, ping, client, verdict = r.get("tcp") or {}, r.get("ping") or {}, r.get("client") or {}, r.get("verdict") or {}
+    mss = tcp.get("mss_class")
+    m = {"standard": "s", "pppoe": "a", "ds_lite": "a", "wireguard": "t", "tunnel": "t"}.get(mss, "u")
+    gap = ping.get("gap_ms")
+    g = "u" if gap is None else "0" if gap < 20 else "1" if gap < 40 else "2" if gap < 80 else "3"
+    s = {"match": "m", "mismatch": "x"}.get(r.get("session"), "u")
+    b = brand(client.get("brand"))
+    b = "u" if b is None else {"vanilla": "v", "geyser": "b", "other": "o"}.get(b, "m")
+    locale, country = client.get("locale"), verdict.get("country")
+    l = "u" if not (locale and country and "_" in locale) else "y" if locale.split("_", 1)[1].lower() != country.lower() else "n"
+    f = "u" if "new_acct" not in r or r.get("days_running", 0) < 7 else "y" if r["new_acct"] else "n"
+    j = "n" if not r.get("joined") else "j" if r.get("complete") else "e"
+    return m + g + s + b + l + f + j
 
 
 def brand(value):
@@ -145,10 +170,13 @@ def per_network(records):
         skin = r.get("client", {}).get("skin")
         if skin:
             skins[skin].add(acct)
+    logins = Counter(r.get("acct") for r in records if r.get("acct"))
     for r in records:
         skin = r.get("client", {}).get("skin")
         if skin:
             r["_skin_accounts"] = len(skins[skin])
+        if r.get("acct"):
+            r["_acct_logins"] = logins[r["acct"]]
     out = {}
     for key, n in nets.items():
         # One exit, players all over the world: their pings spread far wider than behind one home connection.
