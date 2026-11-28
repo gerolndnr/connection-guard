@@ -1,6 +1,6 @@
 package com.github.gerolndnr.connectionguard.spigot.listener;
 
-import com.github.gerolndnr.connectionguard.core.account.AccountIntelligence;
+import com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence;
 import com.github.gerolndnr.connectionguard.spigot.PlatformTasks;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -13,16 +13,17 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import java.util.ArrayList;
 
 /**
- * Account Intelligence after an admitted login: returns at once, any staff warning arrives later. Never denies.
- * Behind a proxy the backend sees the forwarded premium UUID (version 4); offline-mode UUIDs (version 3) are skipped.
+ * Player Intelligence once the player has joined: returns at once, any staff warning arrives later. Never denies.
+ * Whether the account is looked up at all comes from Connection Guard's own login decision (a verified identity,
+ * e.g. online mode or verified proxy forwarding), not from this event.
  */
-public final class AccountIntelligenceListener implements Listener {
+public final class PlayerIntelligenceListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR) public void joined(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        AccountIntelligence.joined(player.getUniqueId(), player.getName(), true);
+        PlayerIntelligence.joined(player.getUniqueId(), player.getName());
     }
     public static void install(PlatformTasks tasks) {
-        AccountIntelligence.setNotifier((text, permission) -> {
+        PlayerIntelligence.setNotifier((text, permission) -> {
             String message = ChatColor.translateAlternateColorCodes('&', text);
             tasks.global(() -> {
                 for (Player player : new ArrayList<>(Bukkit.getOnlinePlayers()))

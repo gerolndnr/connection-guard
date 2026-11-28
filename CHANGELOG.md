@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-### Account Intelligence
+### Player Intelligence
 
-- New module next to VPN and Geo detection: after an admitted login, the account is checked against public ban lists, and staff with `connectionguard.notify.account` are told when a ban in force matches `behavior.account.notify-categories` (default cheating, exploit, ban evasion). It only informs: no deny, kick, delay or command. [Account Intelligence](docs/ACCOUNT_INTELLIGENCE.md).
-- First provider: Mizan (`provider.account.mizan`, off by default; optional own key). When enabled, Mizan receives the UUID of each premium player who joins, no IP and no name. Offline-mode and Floodgate accounts are skipped.
-- New `/cg account <player|UUID>` and `/cg account status` (`connectionguard.command.account`); `/cg providers` shows the module's counters.
+- New module next to VPN and Geo detection, for servers linked to Connection Guard Cloud: when Connection Guard admits a login whose account it verified, the player's report is requested from Intel Cloud right away, and staff with `connectionguard.notify.player-intel` are told about its flags, for example a ban in force on other networks or public ban lists. It only informs: no deny, kick, delay or command, and reports never feed rules. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).
+- On by default (`behavior.player-intelligence`), but an unlinked server never sends a UUID, and the hosted cloud answers only after an owner or admin of the network accepted the terms that cover it. The lookup sends the UUID only: no IP, no name.
+- Only verified accounts are looked up: online-mode logins and UUIDs from proxy forwarding Connection Guard verified. Offline-mode, Floodgate and unverified forwarded UUIDs are skipped.
+- Sections that are still being fetched are asked again after the delay Intel Cloud names; only new flags are announced. `notify-severity: notice` also announces notices.
+- New `/cg player <player|UUID>` (whole report) and `/cg player status` (`connectionguard.command.player`); `/cg providers` shows the module's counters.
+- Replaces Account Intelligence of earlier development builds, which asked Mizan directly. Intel Cloud now asks Mizan; `behavior.account.*`, `provider.account.*` and `provider.cache.expiration.account` are ignored and can be removed.
 
 ## 0.6.2 — 2026-11-28
 

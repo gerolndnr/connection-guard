@@ -39,6 +39,13 @@ final class CloudRecorder implements NamedDecisionObserver {
     }
 
     @Override public void onDecision(DecisionObservation o, String reportedName) {
+        record(o, reportedName);
+        // Player Intelligence starts the report for an admitted, verified login here, before the player has joined.
+        try { com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.decided(o); }
+        catch (RuntimeException failure) { PluginErrorReports.record(failure, PluginErrorReports.Context.OTHER); }
+    }
+
+    private void record(DecisionObservation o, String reportedName) {
         synchronized (lock) {
             JsonObject event = acceptEvents ? event(o, reportedName) : null;
             checks++;
