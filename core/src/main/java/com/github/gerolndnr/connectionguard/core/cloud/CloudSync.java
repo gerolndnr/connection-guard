@@ -836,6 +836,23 @@ public final class CloudSync {
     }
     public static synchronized Optional<String> linkUrl(String source) { return linkUrl().map(url -> CloudLinkNotice.sourced(url, source)); }
 
+    /** Where and as whom Player Intelligence may ask Intel Cloud; only for this install's own endpoint. */
+    static final class IntelAccess {
+        final String endpoint, bearer, userAgent;
+        IntelAccess(String endpoint, String bearer, String userAgent) { this.endpoint = endpoint; this.bearer = bearer; this.userAgent = userAgent; }
+    }
+
+    /**
+     * Endpoint and install credential for Intel Cloud, or null unless the API confirmed that this server is linked.
+     * Reads volatile state only, so it never waits on a sync in progress.
+     */
+    static IntelAccess intelAccess() {
+        CloudSync sync = current;
+        if (sync == null || sync.closed || !sync.linkStateKnown || !sync.claimed) return null;
+        CloudCredentials held = sync.credentials;
+        return held == null ? null : new IntelAccess(sync.settings.endpoint.toString(), held.bearer(), CloudClient.userAgent(sync.pluginVersion));
+    }
+
     public static synchronized boolean isRunning() { return current != null; }
     public static synchronized boolean isLinked() { return current != null && current.claimed; }
 

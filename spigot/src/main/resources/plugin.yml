@@ -21,6 +21,10 @@ permissions:
     default: op
   connectionguard.command.policy.capture:
     default: op
+  connectionguard.command.player:
+    default: op
+  connectionguard.notify.player-intel:
+    default: op
 commands:
   connectionguard:
     name: connectionguard
