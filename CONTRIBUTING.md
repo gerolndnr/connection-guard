@@ -15,4 +15,10 @@ The `Build` GitHub Actions workflow runs on pull requests, pushes to `master`, a
 
 Before publishing a release, align the Gradle project version and Velocity's `@Plugin` version, run the build and artifact verifier, complete the appropriate server/proxy runtime checks, review changes and document compatibility and upgrade notes. Publishing to GitHub or a plugin directory is a separate step.
 
+## Thin distribution
+
+`./gradlew thinJar` (also run by `assemble`) builds the standalone `*-all.jar`, the `*-thin.jar`, and the matching `*-libraries.jar` in `build/libs/`. The thin plugin loads the separate archive before enabling protection. Install only one plugin JAR. To preinstall the archive, place the unmodified `*-libraries.jar` in `plugins/ConnectionGuard/runtime/` on Paper, Spigot or BungeeCord, or `plugins/connection-guard/runtime/` on Velocity. The archive is checked against the SHA-256 embedded in the plugin, including on subsequent starts. Snapshot builds use this preinstalled archive.
+
+For a stable thin release, attach both files from the same build to the GitHub release whose tag is exactly the plugin version (no `v` prefix). Publish the `*-libraries.jar` before offering the thin plugin: a first start without it downloads it from that release over HTTPS. Without a valid local archive and a successful download, Connection Guard cannot enable. The standalone JAR includes the same libraries and does not use this download. Optional database drivers still load independently when selected.
+
 See [VPN provider failures and caching](docs/PROVIDER_FAILURES.md) for incomplete verdicts, provider recovery and clearing entries created by older versions.

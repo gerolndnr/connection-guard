@@ -30,7 +30,7 @@ dependencies {
     shadow(project(":core"))
     shadow("net.md-5:bungeecord-api:1.20-R0.2")
     shadow("net.luckperms:api:5.4")
-    shadow("org.bstats:bstats-bungeecord:3.0.2")
+    implementation("org.bstats:bstats-bungeecord:3.0.2")
     implementation("net.byteflux:libby-bungee:1.3.1")
 }
 

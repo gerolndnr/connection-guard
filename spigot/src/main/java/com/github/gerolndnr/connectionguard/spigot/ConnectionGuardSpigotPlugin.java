@@ -3,6 +3,7 @@ package com.github.gerolndnr.connectionguard.spigot;
 import net.byteflux.libby.BukkitLibraryManager;
 import net.byteflux.libby.Library;
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
+import com.github.gerolndnr.connectionguard.core.bootstrap.RuntimeLibraries;
 import com.github.gerolndnr.connectionguard.core.config.GuardSettings;
 import com.github.gerolndnr.connectionguard.core.config.ProviderConfiguration;
 import com.github.gerolndnr.connectionguard.core.cache.NoCacheProvider;
@@ -20,6 +21,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 
@@ -31,6 +33,7 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
     private HashMap<String, VpnProvider> vpnProviderMap;
     private PlatformTasks platformTasks;
     private PlatformMetrics metrics;
+    private boolean librariesReady;
     public PlatformTasks tasks() { return platformTasks; }
 
     @Override
@@ -42,10 +45,14 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        try { enableGuard(); }
+        Path archive = RuntimeLibraries.prepare(getDataFolder().toPath());
+        PluginLibraries libraries = new PluginLibraries(this);
+        if (archive != null) libraries.append(archive);
+        librariesReady = true;
+        try { enableGuard(libraries); }
         catch (RuntimeException | LinkageError failure) { com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(failure, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.STARTUP); throw failure; }
     }
-    private void enableGuard() {
+    private void enableGuard(BukkitLibraryManager libraryManager) {
         platformTasks = new PlatformTasks(this);
         getLogger().info("Platform task dispatch: " + platformTasks.mode());
         com.github.gerolndnr.connectionguard.core.migration.MigrationBootstrap.beforeStart(getDataFolder().toPath(), getLogger()::warning);
@@ -63,10 +70,6 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
         languageConfig = selectedMessages.document;
 
         ConnectionGuard.setLogger(getLogger());
-
-        // 2. Download libraries used for vpn and geo checks
-        BukkitLibraryManager libraryManager = new BukkitLibraryManager(this);
-
 
         libraryManager.addMavenCentral();
         com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(id -> {
@@ -157,11 +160,19 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (!librariesReady) return;
+        librariesReady = false;
         if (metrics != null) metrics.close();
         if (platformTasks != null) platformTasks.close();
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();
+    }
+
+    private static final class PluginLibraries extends BukkitLibraryManager {
+        PluginLibraries(ConnectionGuardSpigotPlugin plugin) { super(plugin); }
+
+        void append(Path archive) { addToClasspath(archive); }
     }
 
     public YamlConfiguration getLanguageConfig() {

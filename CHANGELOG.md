@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Packaging
+
+- Added an optional thin plugin with one version-matched runtime library archive. The thin build verifies it before enabling protection and reuses the verified archive on restart. Stable thin builds can download it from their GitHub release; development builds use a preinstalled archive. The standalone JAR is still available. [Build and install the thin distribution](CONTRIBUTING.md#thin-distribution).
+
 ### Account Intelligence
 
 - New module next to VPN and Geo detection: after an admitted login, the account is checked against public ban lists, and staff with `connectionguard.notify.account` are told when a ban in force matches `behavior.account.notify-categories` (default cheating, exploit, ban evasion). It only informs: no deny, kick, delay or command. [Account Intelligence](docs/ACCOUNT_INTELLIGENCE.md).

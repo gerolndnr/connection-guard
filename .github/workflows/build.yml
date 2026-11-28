@@ -64,7 +64,7 @@ jobs:
           EOF
 
       - name: Build all platforms
-        run: ./gradlew --no-daemon --console=plain check shadowJar :adapters:libertybans:jar :adapters:limbo:jar
+        run: ./gradlew --no-daemon --console=plain check thinJar :adapters:libertybans:jar :adapters:limbo:jar
 
       - name: Retain structured test diagnostics
         if: always()
@@ -77,18 +77,24 @@ jobs:
 
       - name: Verify repeatable archive
         run: |
-          sha256sum build/libs/*-all.jar adapters/libertybans/build/libs/*.jar adapters/limbo/build/libs/*.jar > "$RUNNER_TEMP/connection-guard-first-build.sha256"
-          ./gradlew --no-daemon --console=plain --rerun-tasks shadowJar :adapters:libertybans:jar :adapters:limbo:jar
+          sha256sum build/libs/*-{all,thin,libraries}.jar adapters/libertybans/build/libs/*.jar adapters/limbo/build/libs/*.jar > "$RUNNER_TEMP/connection-guard-first-build.sha256"
+          ./gradlew --no-daemon --console=plain --rerun-tasks thinJar :adapters:libertybans:jar :adapters:limbo:jar
           sha256sum --check "$RUNNER_TEMP/connection-guard-first-build.sha256"
 
       - name: Verify plugin artifact
         run: |
           python3 ci/verify_artifact.py
+          python3 ci/verify_runtime_distribution.py build/libs/*-all.jar build/libs/*-thin.jar build/libs/*-libraries.jar
           python3 ci/verify_libertybans_addon.py
           python3 ci/verify_limbo_addon.py
 
       - name: Verify release regression guards
         run: python3 ci/test_release_gate.py
+
+      - name: Exercise runtime library downloads on Java 8
+        run: |
+          python3 ci/test_runtime_libraries.py --java "$JAVA_HOME_8_X64/bin/java" \
+            --standalone build/libs/*-all.jar --thin build/libs/*-thin.jar --libraries build/libs/*-libraries.jar
 
       - name: Exercise migrations using the combined JAR on Java 8
         run: python3 ci/fixtures/migrations/driver.py --artifact build/libs/*-all.jar --java "$JAVA_HOME_8_X64/bin/java" --work "$RUNNER_TEMP/connection-guard-migrations"
@@ -155,6 +161,12 @@ jobs:
           CONNECTIONGUARD_CLOUD=false python3 ci/startup_smoke.py --platform velocity --artifact build/libs/*-all.jar \
             --java "$JAVA_HOME_21_X64/bin/java" --work-dir "$RUNNER_TEMP/connection-guard-velocity"
 
+      - name: Start the thin JAR with preinstalled libraries on Velocity
+        run: |
+          python3 ci/startup_smoke.py --platform velocity --artifact build/libs/*-thin.jar \
+            --libraries build/libs/*-libraries.jar --java "$JAVA_HOME_21_X64/bin/java" \
+            --work-dir "$RUNNER_TEMP/connection-guard-velocity-thin"
+
       - name: Retain runtime qualification logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -163,11 +175,15 @@ jobs:
           path: |
             ${{ runner.temp }}/connection-guard-velocity/console.log
             ${{ runner.temp }}/connection-guard-velocity/result.json
+            ${{ runner.temp }}/connection-guard-velocity-thin/console.log
+            ${{ runner.temp }}/connection-guard-velocity-thin/result.json
           if-no-files-found: warn
           retention-days: 14
 
       - name: Create SHA-256 checksum
-        run: sha256sum build/libs/*-all.jar > build/libs/SHA256SUMS
+        run: |
+          sha256sum build/libs/*-all.jar > build/libs/SHA256SUMS
+          sha256sum build/libs/*-{thin,libraries}.jar > build/libs/THIN-SHA256SUMS
 
       - name: Upload development artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -176,6 +192,17 @@ jobs:
           path: |
             build/libs/*-all.jar
             build/libs/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload thin development distribution
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: connection-guard-thin-ci-${{ github.sha }}
+          path: |
+            build/libs/*-thin.jar
+            build/libs/*-libraries.jar
+            build/libs/THIN-SHA256SUMS
           if-no-files-found: error
           retention-days: 7
 

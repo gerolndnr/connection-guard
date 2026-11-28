@@ -1,5 +1,7 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import org.gradle.api.tasks.bundling.AbstractArchiveTask
+import java.security.MessageDigest
+import java.util.Base64
 
 plugins {
     `java-library`
@@ -53,3 +55,51 @@ tasks {
             minecraftVersion("1.8.8")
     }
 }
+
+// Split the same shaded bytes so both distributions use identical dependency versions and relocations.
+val shadedFiles = tasks.named<ShadowJar>("shadowJar").flatMap { it.archiveFile }.map { zipTree(it.asFile) }
+val relocatedLibraries = "com/github/gerolndnr/connectionguard/libs"
+val runtimeEntries = listOf(
+    "$relocatedLibraries/**",
+    "com/google/errorprone/annotations/**",
+    "org/intellij/lang/annotations/**",
+    "META-INF/maven/**",
+    "META-INF/*.kotlin_module",
+    "META-INF/proguard/**",
+    "META-INF/versions/**"
+)
+val runtimeLibrariesJar by tasks.registering(Jar::class) {
+    archiveClassifier.set("libraries")
+    includeEmptyDirs = false
+    from(shadedFiles) {
+        include(runtimeEntries + "META-INF/connection-guard/**")
+    }
+}
+
+val runtimeManifest = layout.buildDirectory.file("generated/runtime-pack/runtime-libraries.properties")
+val releaseVersion = version.toString()
+val runtimeLibraryMetadata by tasks.registering {
+    val pack = runtimeLibrariesJar.flatMap { it.archiveFile }
+    inputs.file(pack)
+    inputs.property("releaseVersion", releaseVersion)
+    outputs.file(runtimeManifest)
+    doLast {
+        val archive = pack.get().asFile
+        val checksum = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(archive.readBytes()))
+        val url = if (releaseVersion.endsWith("-SNAPSHOT")) "" else
+            "https://github.com/gerolndnr/connection-guard/releases/download/$releaseVersion/${archive.name}"
+        val manifest = runtimeManifest.get().asFile
+        manifest.parentFile.mkdirs()
+        manifest.writeText("file=${archive.name}\nsize=${archive.length()}\nsha256=$checksum\nurl=$url\n")
+    }
+}
+
+val thinJar by tasks.registering(Jar::class) {
+    archiveClassifier.set("thin")
+    includeEmptyDirs = false
+    from(shadedFiles) {
+        exclude(runtimeEntries + "META-INF/MANIFEST.MF")
+    }
+    from(runtimeLibraryMetadata) { into("META-INF/connection-guard") }
+}
+tasks.assemble { dependsOn(thinJar) }

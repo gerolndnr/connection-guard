@@ -3,6 +3,7 @@ package com.github.gerolndnr.connectionguard.velocity;
 import net.byteflux.libby.Library;
 import net.byteflux.libby.VelocityLibraryManager;
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
+import com.github.gerolndnr.connectionguard.core.bootstrap.RuntimeLibraries;
 import com.github.gerolndnr.connectionguard.core.config.GuardSettings;
 import com.github.gerolndnr.connectionguard.core.config.ProviderConfiguration;
 import com.github.gerolndnr.connectionguard.core.cache.NoCacheProvider;
@@ -17,6 +18,7 @@ import com.github.gerolndnr.connectionguard.core.vpn.custom.CustomVpnProvider;
 import com.github.gerolndnr.connectionguard.velocity.commands.ConnectionGuardVelocityCommand;
 import com.github.gerolndnr.connectionguard.velocity.listener.ConnectionGuardVelocityListener;
 import com.google.inject.Inject;
+import com.google.inject.Injector;
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.Subscribe;
@@ -44,20 +46,21 @@ public class ConnectionGuardVelocityPlugin {
     private final ProxyServer proxyServer;
     private final Logger logger;
     private final Path dataDirectory;
-    private final Metrics.Factory metricsFactory;
-    private Metrics metrics;
-    // Validated config is ready before listeners; its YAML runtime is bundled and isolated.
+    private final Injector injector;
+    private Runnable stopMetrics;
+    private boolean librariesReady;
+    // Validated config is ready before listeners, using the plugin's relocated YAML runtime.
     private CGVelocityConfig cgVelocityConfig;
     private static ConnectionGuardVelocityPlugin connectionGuardVelocityPlugin;
     private HashMap<String, VpnProvider> vpnProviderMap;
     private VelocityLibraryManager<ConnectionGuardVelocityPlugin> libraryManager;
 
     @Inject
-    public ConnectionGuardVelocityPlugin(ProxyServer proxyServer, Logger logger, @DataDirectory Path dataDirectory, Metrics.Factory metricsFactory) {
+    public ConnectionGuardVelocityPlugin(ProxyServer proxyServer, Logger logger, @DataDirectory Path dataDirectory, Injector injector) {
         this.proxyServer = proxyServer;
         this.logger = logger;
         this.dataDirectory = dataDirectory;
-        this.metricsFactory = metricsFactory;
+        this.injector = injector;
         this.vpnProviderMap = new HashMap<>();
 
         connectionGuardVelocityPlugin = this;
@@ -65,6 +68,9 @@ public class ConnectionGuardVelocityPlugin {
 
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent initializeEvent) {
+        Path archive = RuntimeLibraries.prepare(dataDirectory);
+        if (archive != null) proxyServer.getPluginManager().addToClasspath(this, archive);
+        librariesReady = true;
         try { initializeGuard(initializeEvent); }
         catch (RuntimeException | LinkageError failure) { com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(failure, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.STARTUP); throw failure; }
     }
@@ -74,7 +80,7 @@ public class ConnectionGuardVelocityPlugin {
 
         com.github.gerolndnr.connectionguard.core.migration.MigrationBootstrap.beforeStart(dataDirectory, logger::warn);
 
-        // Config's YAML dependency is bundled; optional database drivers load only when needed.
+        // Optional database drivers load only when needed.
         com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(id -> {
             if (id.equals("h2")) loadLibrary(Library.builder().groupId("com.h2database").artifactId("h2").version("2.4.240").build());
             else if (id.equals("sqlite")) loadLibrary(Library.builder().groupId("org.xerial").artifactId("sqlite-jdbc").version("3.46.0.0").build());
@@ -161,7 +167,7 @@ public class ConnectionGuardVelocityPlugin {
         SimpleCommand simpleCommand = new ConnectionGuardVelocityCommand();
         proxyServer.getCommandManager().register(commandMeta, simpleCommand);
         // Platform-standard bStats opt-out applies; no player identities or custom data are added.
-        try { metrics = metricsFactory.make(this, 22913); }
+        try { stopMetrics = injector.getInstance(Metrics.Factory.class).make(this, 22913)::shutdown; }
         catch (RuntimeException | LinkageError unavailable) {
             com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(unavailable, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.OTHER);
             logger.warn("bStats initialization failed; connection checks remain active.");
@@ -179,8 +185,10 @@ public class ConnectionGuardVelocityPlugin {
 
     @Subscribe
     public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent event) {
-        if (metrics != null) {
-            try { metrics.shutdown(); }
+        if (!librariesReady) return;
+        librariesReady = false;
+        if (stopMetrics != null) {
+            try { stopMetrics.run(); }
             catch (RuntimeException | LinkageError unavailable) {
             com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(unavailable, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.OTHER); logger.warn("bStats shutdown failed; continuing plugin shutdown."); }
         }
