@@ -119,6 +119,7 @@ public final class ProbeCounts {
             put(out, "proxy_suspected", ping.has("proxy_suspected") ? bool(ping, "proxy_suspected") : null);
         }
         put(out, "ptr", text(r, "ptr"));
+        put(out, "session_ip", text(r, "session"));
         if (client != null) {
             put(out, "vhost", text(client, "vhost"));
             put(out, "brand", brand(text(client, "brand")));

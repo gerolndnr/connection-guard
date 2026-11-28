@@ -27,6 +27,12 @@ dependencies {
     // The factory is injected before plugin initialization, so it must already be in the JAR.
     implementation("org.bstats:bstats-velocity:3.0.2")
     annotationProcessor("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")
+    // Velocity ships Netty; the connection probe's session check reads one login packet with it. Never shaded.
+    compileOnly("io.netty:netty-transport:4.1.106.Final")
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("io.netty:netty-transport:4.1.106.Final")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 // Apply a specific Java toolchain to ease working on different environments.

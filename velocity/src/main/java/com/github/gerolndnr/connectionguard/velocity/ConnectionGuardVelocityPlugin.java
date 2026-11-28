@@ -167,12 +167,17 @@ public class ConnectionGuardVelocityPlugin {
             connectionProbes = new com.github.gerolndnr.connectionguard.core.probe.ConnectionProbes(threshold, line -> { if (explicit) logger.info(line); },
                     journal, reverseDns, explicit, counts, com.github.gerolndnr.connectionguard.core.cloud.CloudSync::contributesSignals);
             com.github.gerolndnr.connectionguard.core.cloud.CloudSync.attachProbeCounts(counts);
+            // Asks Mojang once more per login, with the player's address, whether the join came from the same network.
+            boolean sessionCheck = !Boolean.FALSE.equals(getCgVelocityConfig().getConfig().getBoolean("experimental.connection-probe.session-check", true));
+            if (sessionCheck) connectionProbes.attach(new com.github.gerolndnr.connectionguard.core.probe.SessionCheck(
+                    com.github.gerolndnr.connectionguard.core.probe.SessionCheck.proxyUrl(), "ConnectionGuard/" + pluginVersion + " (connection probe)",
+                    com.github.gerolndnr.connectionguard.core.cloud.CloudSync::probeSessionShare));
             com.github.gerolndnr.connectionguard.core.probe.ConnectionProbes probes = connectionProbes;
             com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.setExperiment(probes, probes::active);
             connectionProbeListener = new com.github.gerolndnr.connectionguard.velocity.listener.ConnectionProbeListener(this, connectionProbes);
             proxyServer.getEventManager().register(this, connectionProbeListener);
             if (explicit) logger.info("Experimental connection probe on (observe only, gap threshold " + threshold + " ms"
-                    + (lines ? ", journal " + journal.directory() : "") + (reverseDns ? ", reverse DNS" : "") + ").");
+                    + (lines ? ", journal " + journal.directory() : "") + (reverseDns ? ", reverse DNS" : "") + (sessionCheck ? ", session check" : "") + ").");
         }
         com.github.gerolndnr.connectionguard.velocity.listener.PlayerIntelligenceListener.install(proxyServer);
         proxyServer.getEventManager().register(this, new com.github.gerolndnr.connectionguard.velocity.listener.PlayerIntelligenceListener());

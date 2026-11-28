@@ -86,6 +86,48 @@ class ProbeCountsTest {
         assertNull(counts.drain());
     }
 
+    @Test void sessionCheckResultsAreCountedAndAPlayerWhoLeavesWaitsForThem() throws Exception {
+        ProbeJournal journal = new ProbeJournal(dir.resolve("experiments"), warning -> fail(warning), false);
+        ProbeCounts counts = new ProbeCounts();
+        ConnectionProbes probes = new ConnectionProbes(40, line -> { }, journal, false, false, counts, () -> true);
+        InetAddress address = InetAddress.getByName("192.0.2.8");
+        // Answered before the player left.
+        for (int i = 0; i < 3; i++) {
+            UUID player = UUID.randomUUID();
+            probes.preLogin("192.0.2.8|" + i, address, new Object(), 774, "mc.example.org");
+            probes.sessionStarted("192.0.2.8|" + i);
+            probes.joined(player, "P" + i, "192.0.2.8|" + i, address, false, false, new Object());
+            probes.session("192.0.2.8|" + i, i == 0 ? SessionCheck.Result.MISMATCH : SessionCheck.Result.MATCH);
+            probes.left(player);
+        }
+        assertEquals(3, counts.size());
+        // Left while Mojang was still asked: finished by the expiry timer once the answer is in.
+        UUID quick = UUID.randomUUID();
+        probes.preLogin("192.0.2.8|7", address, new Object(), 774, "mc.example.org");
+        probes.sessionStarted("192.0.2.8|7");
+        probes.joined(quick, "Quick", "192.0.2.8|7", address, false, false, new Object());
+        probes.left(quick);
+        assertEquals(3, counts.size(), "waits for the session check");
+        probes.session("192.0.2.8|7", SessionCheck.Result.MISMATCH);
+        probes.expire();
+        assertEquals(4, counts.size());
+        // No answer within ten seconds: finished without one.
+        UUID slow = UUID.randomUUID();
+        probes.preLogin("192.0.2.8|8", address, new Object(), 774, "mc.example.org");
+        probes.sessionStarted("192.0.2.8|8");
+        probes.joined(slow, "Slow", "192.0.2.8|8", address, false, false, new Object());
+        probes.left(slow);
+        probes.expire(System.currentTimeMillis() + ConnectionProbes.SESSION_WAIT_MILLIS + 1);
+        assertEquals(5, counts.size());
+        Map<String, Long> window = counts(counts.drain());
+        assertEquals(2L, window.get("session_ip|mismatch|unlabelled"));
+        assertEquals(2L, window.get("session_ip|match|unlabelled"));
+        assertEquals(4L, window.entrySet().stream().filter(e -> e.getKey().startsWith("session_ip|")).mapToLong(Map.Entry::getValue).sum(),
+                "the slow login has no result");
+        assertEquals(5L, window.get("all|all|unlabelled"));
+        journal.close();
+    }
+
     @Test void anInactiveProbeTouchesNothingAndCountingStartsAndStopsWithTheSwitch() throws Exception {
         Path experiments = dir.resolve("experiments");
         ProbeJournal journal = new ProbeJournal(experiments, warning -> fail(warning), false);

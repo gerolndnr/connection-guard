@@ -29,6 +29,8 @@ import java.util.function.Consumer;
  *   <li><b>Client:</b> protocol, brand, locale, how the server address was typed, Bedrock device, a hash of the
  *   skin, and the time from handshake to login and from login to join. Offline analysis compares them with the
  *   network (locale vs. country, a phone on a data-centre address, one skin on many accounts).</li>
+ *   <li><b>Session check</b> ({@link SessionCheck}): whether Mojang registered the join from the network the game
+ *   connection comes from.</li>
  *   <li><b>Label:</b> Connection Guard's own verdict and sources for the address, so every signal can be compared with it.
  *   Logins that never join (denied, failed, left early) are written too, because they carry most of the positives.</li>
  * </ul>
@@ -41,7 +43,7 @@ import java.util.function.Consumer;
 public final class ConnectionProbes implements DecisionObserver {
     public enum Mss { STANDARD, PPPOE, DS_LITE, WIREGUARD, TUNNEL, UNKNOWN }
     public static final int MAX_PINGS = 12;
-    static final long PENDING_MILLIS = 60_000, VERDICT_MILLIS = 300_000;
+    static final long PENDING_MILLIS = 60_000, VERDICT_MILLIS = 300_000, SESSION_WAIT_MILLIS = 10_000;
     private static final int MAX_PENDING = 10_000;
 
     /** What the platform knows about the client once it has joined; any field may be null. */
@@ -56,6 +58,9 @@ public final class ConnectionProbes implements DecisionObserver {
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private final Map<UUID, Probe> probes = new ConcurrentHashMap<>();
     private final Map<InetAddress, Verdict> verdicts = new ConcurrentHashMap<>();
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final Map<UUID, Probe> waiting = new ConcurrentHashMap<>();
+    private volatile SessionCheck sessionCheck;
     private final Map<Mss, AtomicLong> mssCounts = new EnumMap<>(Mss.class);
     private final AtomicLong measured = new AtomicLong(), suspected = new AtomicLong(), unavailable = new AtomicLong(), behindProxy = new AtomicLong(),
             neverJoined = new AtomicLong();
@@ -84,6 +89,29 @@ public final class ConnectionProbes implements DecisionObserver {
             Thread thread = new Thread(work, "ConnectionGuard-probe-rdns"); thread.setDaemon(true); return thread;
         }, new ThreadPoolExecutor.DiscardPolicy()) : null;
         for (Mss mss : Mss.values()) mssCounts.put(mss, new AtomicLong());
+    }
+
+    /** The session check (Velocity, online mode), or null when it is off. */
+    public void attach(SessionCheck check) { this.sessionCheck = check; }
+    public SessionCheck sessionCheck() { return sessionCheck; }
+
+    /** A session check started for the login on this socket; a player who leaves meanwhile waits for it. */
+    public void sessionStarted(String socketKey) { session(socketKey, null); }
+    /** The session check's result for the login on this socket. */
+    public void session(String socketKey, SessionCheck.Result result) {
+        if (!active()) return;
+        long now = System.currentTimeMillis();
+        if (sessions.size() >= MAX_PENDING) sessions.values().removeIf(session -> now - session.at > VERDICT_MILLIS);
+        if (sessions.size() < MAX_PENDING || sessions.containsKey(socketKey))
+            sessions.compute(socketKey, (key, old) -> new Session(result, old == null ? now : old.at));
+    }
+    private boolean sessionPending(String socketKey) {
+        Session session = socketKey == null ? null : sessions.get(socketKey);
+        return session != null && session.result == null;
+    }
+    private SessionCheck.Result takeSession(String socketKey) {
+        Session session = socketKey == null ? null : sessions.remove(socketKey);
+        return session == null ? null : session.result;
     }
 
     /** Whether logins are probed now: switched on, or counted for Intel (a linked server that contributes). */
@@ -170,7 +198,7 @@ public final class ConnectionProbes implements DecisionObserver {
         boolean journaled = journal != null && address != null;
         if (!sample.isPresent() && !journaled) return;
         TcpSample login = !sample.isPresent() ? null : before != null && before.sample != null ? before.sample : sample.get();
-        Probe probe = new Probe(name, address, ipv6, behindTcpProxy, login, sample.orElse(null), before,
+        Probe probe = new Probe(name, socketKey, address, ipv6, behindTcpProxy, login, sample.orElse(null), before,
                 before == null ? null : System.currentTimeMillis() - before.at);
         probes.put(uuid, probe);
         if (journaled) lookUp(address, ptr -> probe.ptr = ptr);
@@ -202,6 +230,8 @@ public final class ConnectionProbes implements DecisionObserver {
             probe.done = true;
             if (client != null && probe.client == null) probe.client = client;
         }
+        // Bots often leave within a second, before Mojang has answered; the expiry timer finishes them.
+        if (sessionPending(probe.socketKey)) { probe.leftAt = System.currentTimeMillis(); waiting.put(uuid, probe); return; }
         finish(uuid, probe, false);
     }
 
@@ -209,16 +239,24 @@ public final class ConnectionProbes implements DecisionObserver {
     public void expire() { expire(System.currentTimeMillis()); }
     void expire(long now) {
         handshakes.values().removeIf(at -> now - at > PENDING_MILLIS);
+        for (Map.Entry<UUID, Probe> entry : waiting.entrySet()) {
+            Probe probe = entry.getValue();
+            if ((sessionPending(probe.socketKey) && now - probe.leftAt <= SESSION_WAIT_MILLIS) || !waiting.remove(entry.getKey(), probe)) continue;
+            finish(entry.getKey(), probe, false);
+        }
         for (Map.Entry<String, Pending> entry : pending.entrySet()) {
             if (now - entry.getValue().at <= PENDING_MILLIS || !pending.remove(entry.getKey(), entry.getValue())) continue;
             Pending gone = entry.getValue();
             if (journal == null || gone.address == null || !journal.ready()) continue;
             neverJoined.incrementAndGet();
-            keep(record(null, gone.address, gone, null, gone.sample, gone.sample, Collections.emptyList(), null, null, null, false));
+            keep(record(null, gone.address, gone, null, gone.sample, gone.sample, Collections.emptyList(), null, null, null, false,
+                    takeSession(entry.getKey())));
         }
+        sessions.values().removeIf(session -> now - session.at > VERDICT_MILLIS);
     }
 
     private void finish(UUID uuid, Probe probe, boolean complete) {
+        SessionCheck.Result session = takeSession(probe.socketKey);
         Assessment result = probe.latest == null ? null : probe.assessment(thresholdMillis);
         if (result != null && complete) {
             measured.incrementAndGet(); mssCounts.get(result.mss).incrementAndGet();
@@ -229,7 +267,7 @@ public final class ConnectionProbes implements DecisionObserver {
         List<Long> pings;
         synchronized (probe) { pings = new ArrayList<>(probe.pings); }
         JsonObject line = record(uuid, probe.address, probe.before, probe.joinMillis, probe.login, probe.latest, pings, result, probe.ptr,
-                probe.client, complete);
+                probe.client, complete, session);
         // Behind a TCP proxy (HAProxy, TCPShield) no TCP field was read, because it would describe the proxy.
         line.addProperty("behind_tcp_proxy", probe.behindProxy);
         keep(line);
@@ -242,7 +280,7 @@ public final class ConnectionProbes implements DecisionObserver {
     }
 
     JsonObject record(UUID uuid, InetAddress address, Pending login, Long joinMillis, TcpSample handshake, TcpSample latest, List<Long> pings,
-                      Assessment result, PtrClass ptr, ClientInfo client, boolean complete) {
+                      Assessment result, PtrClass ptr, ClientInfo client, boolean complete, SessionCheck.Result session) {
         boolean ipv6 = address.getAddress().length == 16;
         JsonObject out = new JsonObject();
         out.addProperty("v", 1);
@@ -277,6 +315,7 @@ public final class ConnectionProbes implements DecisionObserver {
         if (result != null && result.pings > 0) { ping.addProperty("gap_ms", result.gapMillis); ping.addProperty("proxy_suspected", result.proxySuspected); }
         out.add("ping", ping);
         if (ptr != null) out.addProperty("ptr", ptr.name().toLowerCase(Locale.ROOT));
+        if (session != null) out.addProperty("session", session.name().toLowerCase(Locale.ROOT));
         JsonObject c = new JsonObject();
         if (login != null) {
             c.addProperty("protocol", login.protocol);
@@ -346,6 +385,8 @@ public final class ConnectionProbes implements DecisionObserver {
         lines.add("Connection probe (experimental, observe only): measured=" + measured.get() + " proxy-suspected=" + suspected.get()
                 + " no-tcp-info=" + unavailable.get() + " behind-tcp-proxy=" + behindProxy.get() + " threshold=" + thresholdMillis + "ms");
         if (mss.length() > 0) lines.add("Segment sizes:" + mss);
+        SessionCheck check = sessionCheck;
+        if (check != null) lines.add(check.describe());
         if (journal != null && journal.writesLines()) lines.add("Journal: " + journal.directory() + " lines=" + journal.written() + " dropped=" + journal.dropped()
                 + " never-joined=" + neverJoined.get() + " (local only, kept " + ProbeJournal.RETENTION_DAYS + " days)");
         if (counts != null) lines.add("Counts for Connection Guard Intel: " + (countingNow()
@@ -358,6 +399,8 @@ public final class ConnectionProbes implements DecisionObserver {
 
     public void close() {
         if (reverseDns != null) reverseDns.shutdownNow();
+        SessionCheck check = sessionCheck;
+        if (check != null) check.close();
         if (journal != null) journal.close();
     }
 
@@ -366,6 +409,10 @@ public final class ConnectionProbes implements DecisionObserver {
         Pending(TcpSample sample, InetAddress address, long at, Long handshakeMillis, Integer protocol, String vhost) {
             this.sample = sample; this.address = address; this.at = at; this.handshakeMillis = handshakeMillis; this.protocol = protocol; this.vhost = vhost;
         }
+    }
+    private static final class Session {
+        final SessionCheck.Result result; final long at;
+        Session(SessionCheck.Result result, long at) { this.result = result; this.at = at; }
     }
     private static final class Verdict {
         final DecisionObservation observation; final long at;
@@ -403,11 +450,12 @@ public final class ConnectionProbes implements DecisionObserver {
         }
     }
     private static final class Probe {
-        final String name; final InetAddress address; final boolean ipv6, behindProxy; final TcpSample login; final Pending before; final Long joinMillis;
+        final String name, socketKey; final InetAddress address; final boolean ipv6, behindProxy; final TcpSample login; final Pending before; final Long joinMillis;
         final List<Long> pings = new ArrayList<>();
-        TcpSample latest; boolean done; volatile PtrClass ptr; volatile ClientInfo client;
-        Probe(String name, InetAddress address, boolean ipv6, boolean behindProxy, TcpSample login, TcpSample latest, Pending before, Long joinMillis) {
-            this.name = name; this.address = address; this.ipv6 = ipv6; this.behindProxy = behindProxy; this.login = login; this.latest = latest;
+        TcpSample latest; boolean done; volatile PtrClass ptr; volatile ClientInfo client; volatile long leftAt;
+        Probe(String name, String socketKey, InetAddress address, boolean ipv6, boolean behindProxy, TcpSample login, TcpSample latest, Pending before,
+              Long joinMillis) {
+            this.name = name; this.socketKey = socketKey; this.address = address; this.ipv6 = ipv6; this.behindProxy = behindProxy; this.login = login; this.latest = latest;
             this.before = before; this.joinMillis = joinMillis;
         }
         synchronized Assessment assessment(long threshold) {

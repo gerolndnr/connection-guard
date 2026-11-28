@@ -91,6 +91,8 @@ def features(r, net):
         "tcp_rttvar": bucket(tcp.get("rttvar_ms"), [2, 5, 10, 25]),
         # B8: reverse DNS class
         "ptr": r.get("ptr"),
+        # A3: session check (Mojang saw the join from another network)
+        "session_ip": r.get("session"),
         # Client
         "vhost": client.get("vhost"),
         "brand": brand(client.get("brand")),

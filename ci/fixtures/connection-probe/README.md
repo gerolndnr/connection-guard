@@ -44,6 +44,7 @@ experimental:
     gap-threshold-ms: 40
     journal: true         # write the local journal (when enabled)
     reverse-dns: false    # look up each joining address's PTR name (asks the resolver); only the class is kept
+    session-check: true   # online mode: ask Mojang once more, with the player's address (also while only counting)
 ```
 
 Each line holds:
@@ -55,6 +56,7 @@ Each line holds:
 | `tcp.login_rtt_ms`, `rtt_ms`, `rttvar_ms` | kernel round trip at login and later | A2, A4 |
 | `ping.min_ms`, `median_ms`, `gap_ms`, `proxy_suspected` | keep-alive ping vs. kernel round trip | A2: TCP-terminating proxy |
 | `ptr` | class of the reverse-DNS name (vpn, server, residential, other, none) | B8 |
+| `session` | session check: `match`, `mismatch`, `unknown`, `error`, `skipped`, `enforced` (online mode only) | A3: the game connection took another path than the launcher's join (`ci/fixtures/session-check/`) |
 | `client.protocol`, `brand`, `locale`, `vhost`, `bedrock_os` | what the client says; `vhost` only says whether a name or a bare address was typed | locale vs. country, phones on data-centre addresses, scripted clients |
 | `client.skin` | keyed hash of the skin URL | D10: one skin on many accounts |
 | `client.handshake_to_login_ms`, `login_to_join_ms` | login timing | bots and relays |
