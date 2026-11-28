@@ -73,6 +73,7 @@ public final class OperationsCommands {
             if (ConnectionGuard.getActiveDraft() != null) ConnectionGuard.getActiveDraft().extensionProviders.forEach(provider -> reply.accept(provider.describe()));
             if (ConnectionGuard.getActiveDraft() != null) ConnectionGuard.getActiveDraft().localSnapshots.forEach(snapshot -> reply.accept(snapshot.describe(System.currentTimeMillis())));
             reply.accept(com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.describe());
+            reply.accept(com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.describe());
             if (ConnectionGuard.providerHealth().isEmpty()) reply.accept(messages.getString("ops.no-provider-attempts"));
             ConnectionGuard.providerHealth().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey())
                     .forEach(entry -> reply.accept(entry.getKey() + ": " + entry.getValue().describe()));

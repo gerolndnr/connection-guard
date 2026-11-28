@@ -125,6 +125,7 @@ public final class CloudSync {
                     current.signalsEnabled = next.contributeSignals;
                     current.signalsAutomatic = next.automaticSignals;
                     current.recorder.contributeSignals(current.contributing());
+                    com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.configure(next.contributePlayerIntel);
                     synchronized (current.pendingLock) {
                         if (!current.errorReportsEnabled && current.pending != null) current.pending.remove("errors");
                         if (!current.contributing() && current.pending != null) current.pending.remove("signals");
@@ -174,6 +175,7 @@ public final class CloudSync {
             sync.manualRequest = null;
         }
         sync.saveJoinNotices();
+        com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.stop();
         DecisionObservers.setInternal(null);
         sync.recorder.acceptEvents(false);
         if (sync.scheduled != null) sync.scheduled.cancel(true);
@@ -233,6 +235,7 @@ public final class CloudSync {
         firstRunNotice();
         errorReportNotice();
         signalsNotice();
+        com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.start(new IntelCloudContributionSink(), settings.contributePlayerIntel, dir, log);
         DecisionObservers.setInternal(recorder);
         schedule(FIRST_DELAY + new Random().nextInt(10));
     }
@@ -546,6 +549,8 @@ public final class CloudSync {
             // Linking starts the first signal window; unlinking drops the open one and any unsent one.
             recorder.contributeSignals(contributing());
             if (!nowClaimed) synchronized (pendingLock) { if (pending != null) pending.remove("signals"); }
+            // Player Intelligence contributions collected while linked never leave after an unlink.
+            if (!nowClaimed) com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.unlinked();
             signalsNotice();
         }
         if (!nowClaimed && url != null && changed) showConsoleNotice();

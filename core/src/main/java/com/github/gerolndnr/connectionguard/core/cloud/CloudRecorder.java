@@ -43,6 +43,9 @@ final class CloudRecorder implements NamedDecisionObserver {
         // Player Intelligence starts the report for an admitted, verified login here, before the player has joined.
         try { com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.decided(o); }
         catch (RuntimeException failure) { PluginErrorReports.record(failure, PluginErrorReports.Context.OTHER); }
+        // A verified login is kept until the player has joined; contributions start only for a linked server.
+        try { com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.decided(o, reportedName); }
+        catch (RuntimeException failure) { PluginErrorReports.record(failure, PluginErrorReports.Context.OTHER); }
     }
 
     private void record(DecisionObservation o, String reportedName) {

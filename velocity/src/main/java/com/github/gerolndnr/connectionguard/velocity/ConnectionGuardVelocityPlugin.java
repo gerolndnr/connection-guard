@@ -38,7 +38,9 @@ import java.util.HashMap;
         version=BuildVersion.VERSION,
         url="https://connectionguard.net",
         authors = {"gerolndnr"},
-        dependencies = {@com.velocitypowered.api.plugin.Dependency(id="floodgate", optional=true)}
+        dependencies = {@com.velocitypowered.api.plugin.Dependency(id="floodgate", optional=true),
+                @com.velocitypowered.api.plugin.Dependency(id="litebans", optional=true),
+                @com.velocitypowered.api.plugin.Dependency(id="banmanager", optional=true)}
 )
 public class ConnectionGuardVelocityPlugin {
     private final ProxyServer proxyServer;
@@ -153,6 +155,7 @@ public class ConnectionGuardVelocityPlugin {
         proxyServer.getEventManager().register(this, new com.github.gerolndnr.connectionguard.velocity.listener.CloudDashboardNoticeListener());
         com.github.gerolndnr.connectionguard.velocity.listener.PlayerIntelligenceListener.install(proxyServer);
         proxyServer.getEventManager().register(this, new com.github.gerolndnr.connectionguard.velocity.listener.PlayerIntelligenceListener());
+        com.github.gerolndnr.connectionguard.velocity.listener.BanPluginListeners.install(this, proxyServer, logger);
 
         CommandMeta commandMeta = proxyServer.getCommandManager().metaBuilder("connectionguard")
                 .aliases("cg")
@@ -184,6 +187,7 @@ public class ConnectionGuardVelocityPlugin {
             catch (RuntimeException | LinkageError unavailable) {
             com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(unavailable, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.OTHER); logger.warn("bStats shutdown failed; continuing plugin shutdown."); }
         }
+        com.github.gerolndnr.connectionguard.velocity.listener.BanPluginListeners.uninstall();
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();

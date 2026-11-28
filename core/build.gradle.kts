@@ -43,6 +43,13 @@ java {
     }
 }
 
+// Compile-time stand-ins for ban plugin APIs (type names and signatures only); never in production artifacts.
+val stubs = sourceSets.create("stubs")
+dependencies {
+    compileOnly(stubs.output)
+    testImplementation(stubs.output)
+}
+
 // Compile the exact frozen 0.6.0 validator separately; never include it in production artifacts.
 val legacyIntel060 = sourceSets.create("legacyIntel060") {
     compileClasspath += sourceSets.main.get().output + configurations.compileClasspath.get()

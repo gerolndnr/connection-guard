@@ -29,7 +29,11 @@ public final class PlayerCommands {
         MessageCatalog messages = ConnectionGuard.getMessages();
         if (!permission.test(PERMISSION)) { reply.accept(messages.getString("ops.permission")); return true; }
         if (args.length != 2) { reply.accept(messages.getString("ops.player-usage")); return true; }
-        if (args[1].equalsIgnoreCase("status")) { reply.accept(PlayerIntelligence.describe()); return true; }
+        if (args[1].equalsIgnoreCase("status")) {
+            reply.accept(PlayerIntelligence.describe());
+            reply.accept(com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.describe());
+            return true;
+        }
         if (!PlayerIntelligence.enabled()) { reply.accept(messages.getString("ops.player-off")); return true; }
         Optional<UUID> target = parse(args[1]);
         boolean byName = !target.isPresent();

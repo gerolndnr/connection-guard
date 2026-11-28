@@ -7,11 +7,6 @@ import com.github.gerolndnr.connectionguard.core.player.PlayerReport;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import okhttp3.*;
-import okio.Buffer;
-import okio.BufferedSource;
-import okio.GzipSink;
-import okio.Okio;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -19,17 +14,13 @@ import java.util.concurrent.TimeUnit;
 /**
  * Player Intelligence reports from Intel Cloud, through the configured cloud endpoint (POST /v1/intel/lookup). The
  * install credential goes only to that endpoint, and only after the API confirmed this server is linked: an unlinked
- * server never sends a UUID. Own client with a larger answer limit than {@link CloudClient}: 100 reports per batch.
+ * server never sends a UUID.
  */
 public final class IntelCloudPlayerSource implements PlayerIntelSource {
-    static final long MAX_RESPONSE = 1024 * 1024;
-    private static final MediaType JSON = MediaType.get("application/json");
+    static final long MAX_RESPONSE = IntelCloudHttp.MAX_RESPONSE;
     private static final long NOT_LINKED_PAUSE = TimeUnit.MINUTES.toMillis(1), AGREEMENT_PAUSE = TimeUnit.MINUTES.toMillis(10);
 
-    private final OkHttpClient http = new OkHttpClient.Builder()
-            .connectTimeout(3, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS)
-            // A lookup only reads, so a retry on a pooled connection the server closed is safe.
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(true).build();
+    private final IntelCloudHttp http = new IntelCloudHttp();
 
     @Override public boolean ready() { return CloudSync.intelAccess() != null; }
 
@@ -43,10 +34,10 @@ public final class IntelCloudPlayerSource implements PlayerIntelSource {
         for (UUID uuid : uuids) list.add(uuid.toString());
         body.add("uuids", list);
         body.addProperty("detail", full ? "full" : "summary");
-        Reply reply;
-        try { reply = post(access, body); }
+        IntelCloudHttp.Reply reply;
+        try { reply = http.post(access, "/v1/intel/lookup", body); }
         catch (IOException unreachable) { throw new PlayerIntelUnavailable(Kind.FAILED, 0); }
-        return answer(reply.status, reply.body, reply.retryAfter, uuids, System.currentTimeMillis());
+        return answer(reply.status, reply.body, reply.retryAfterMillis, uuids, System.currentTimeMillis());
     }
 
     /** Maps an HTTP answer of /v1/intel/lookup; package-private for tests. */
@@ -72,37 +63,5 @@ public final class IntelCloudPlayerSource implements PlayerIntelSource {
         return header > 0 ? header : 0;
     }
 
-    private static final class Reply {
-        final int status; final JsonObject body; final long retryAfter;
-        Reply(int status, JsonObject body, long retryAfter) { this.status = status; this.body = body; this.retryAfter = retryAfter; }
-    }
-
-    private Reply post(CloudSync.IntelAccess access, JsonObject payload) throws IOException {
-        Buffer gz = new Buffer();
-        try (okio.BufferedSink sink = Okio.buffer(new GzipSink(gz))) { sink.writeUtf8(CloudClient.GSON.toJson(payload)); }
-        Request request = new Request.Builder()
-                .url(access.endpoint + "/v1/intel/lookup")
-                .header("User-Agent", access.userAgent)
-                .header("Content-Encoding", "gzip")
-                .header("Authorization", access.bearer)
-                .post(RequestBody.create(gz.readByteString(), JSON)).build();
-        try (Response response = http.newCall(request).execute()) {
-            ResponseBody body = response.body();
-            JsonObject json = null;
-            if (body != null) {
-                BufferedSource source = body.source();
-                if (source.request(MAX_RESPONSE + 1)) throw new IOException("Intel Cloud response too large.");
-                String text = source.getBuffer().readUtf8();
-                try { json = CloudClient.GSON.fromJson(text, JsonObject.class); } catch (RuntimeException notJson) { json = null; }
-            }
-            long retryAfter = 0;
-            String header = response.header("Retry-After");
-            if (header != null && header.matches("[0-9]{1,5}")) retryAfter = TimeUnit.SECONDS.toMillis(Long.parseLong(header));
-            return new Reply(response.code(), json, retryAfter);
-        }
-    }
-
-    @Override public void close() {
-        http.dispatcher().cancelAll(); http.dispatcher().executorService().shutdownNow(); http.connectionPool().evictAll();
-    }
+    @Override public void close() { http.close(); }
 }

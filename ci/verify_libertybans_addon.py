@@ -9,7 +9,7 @@ def main():
  with zipfile.ZipFile(files[0]) as jar:
   names=jar.namelist();require(jar.testzip() is None,'Corrupt optional addon.')
   prefix='com/github/gerolndnr/connectionguard/addons/libertybans/'
-  for name in ('LibertyBansReader','SpigotAddon','BungeeAddon','VelocityAddon'):
+  for name in ('LibertyBansReader','LibertyBansFeed','SpigotAddon','BungeeAddon','VelocityAddon'):
    require(names.count(prefix+name+'.class')==1,'Missing/duplicate addon class.')
   for name in names:
    if name.endswith('.class'):

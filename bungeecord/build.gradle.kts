@@ -34,6 +34,14 @@ dependencies {
     implementation("net.byteflux:libby-bungee:1.3.1")
 }
 
+// Compile-time stand-ins for ban plugin events (type names only), so BungeeCord can bind handlers by parameter type;
+// never in production artifacts. At runtime the classes come from the installed ban plugin.
+val stubs = sourceSets.create("stubs")
+dependencies {
+    "stubsCompileOnly"("net.md-5:bungeecord-api:1.20-R0.2")
+    compileOnly(stubs.output)
+}
+
 // Apply a specific Java toolchain to ease working on different environments.
 java {
     toolchain {
