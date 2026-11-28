@@ -22,7 +22,7 @@ Free, open-source **VPN/proxy checks and country rules** for Spigot, BungeeCord 
 
 - **VPN/proxy checks:** select supported providers or configure a custom REST API provider.
 - **Actions:** reject a flagged connection, notify staff, execute a configured console command or send a Discord webhook.
-- **Player Intelligence (linked servers):** when a verified player is admitted, Intel Cloud's report warns staff about bans in force on other networks or public ban lists. It informs only and never refuses a login. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).
+- **Player Intelligence (linked servers):** when a verified player is admitted, Intel Cloud's report warns staff about bans in force on other networks or public ban lists. It informs only and never refuses a login. Punishments from LiteBans, AdvancedBan, BanManager and LibertyBans are contributed as categories, never as reason texts. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).
 - **Country rules:** choose an allowlist or blocklist and the response to a match.
 - **Provider failover:** sequential checks are the default; explicitly disable failover to restore parallel voting and its positive threshold.
 - **Caching:** reuse lookup results to reduce repeated provider requests.

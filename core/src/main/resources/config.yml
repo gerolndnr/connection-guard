@@ -21,6 +21,13 @@ cloud:
   # auto: on for new links, off for links that already existed when upgrading.
   # true: explicitly opt in even for an existing link; false: always off.
   contribute-signals: auto
+  # Player Intelligence contributions, only once this server is linked and an owner or admin of the
+  # network accepted the agreement: for verified accounts the login (name, signed skin, and the
+  # address for alt-account counts, hashed at once), and bans, mutes, warnings and kicks from
+  # LiteBans, AdvancedBan, BanManager or the LibertyBans addon as type, duration and category.
+  # Never the reason text or staff names. The network can also turn this off in the dashboard.
+  # See docs/PLAYER_INTELLIGENCE.md#contributions.
+  contribute-player-intel: true
   # Join a network directly (fleets, hosting panels). Create the token in the dashboard.
   network-token: ""
 identity:

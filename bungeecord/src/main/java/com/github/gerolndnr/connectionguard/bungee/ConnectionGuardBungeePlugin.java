@@ -175,6 +175,7 @@ public class ConnectionGuardBungeePlugin extends Plugin {
         getProxy().getPluginManager().registerListener(this, new com.github.gerolndnr.connectionguard.bungee.listener.CloudDashboardNoticeListener());
         com.github.gerolndnr.connectionguard.bungee.listener.PlayerIntelligenceListener.install(getProxy());
         getProxy().getPluginManager().registerListener(this, new com.github.gerolndnr.connectionguard.bungee.listener.PlayerIntelligenceListener());
+        com.github.gerolndnr.connectionguard.bungee.listener.BanPluginListeners.install(this, getLogger());
 
         getProxy().getPluginManager().registerCommand(this, new ConnectionGuardBungeeCommand());
 
@@ -183,6 +184,7 @@ public class ConnectionGuardBungeePlugin extends Plugin {
 
     @Override
     public void onDisable() {
+        com.github.gerolndnr.connectionguard.bungee.listener.BanPluginListeners.uninstall();
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();

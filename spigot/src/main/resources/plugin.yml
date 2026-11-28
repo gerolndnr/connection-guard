@@ -8,6 +8,9 @@ folia-supported: true
 softdepend:
   - LuckPerms
   - floodgate
+  - LiteBans
+  - AdvancedBan
+  - BanManager
 permissions:
   connectionguard.command.profile:
     default: op

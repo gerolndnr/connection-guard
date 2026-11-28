@@ -11,7 +11,12 @@ dependencies {
     compileOnly("net.md-5:bungeecord-api:1.20-R0.2")
     compileOnly("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")
     annotationProcessor("com.velocitypowered:velocity-api:3.3.0-SNAPSHOT")
+    testImplementation(project(":core"))
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+tasks.test { useJUnitPlatform() }
 java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
 tasks.jar {
     archiveBaseName.set("connection-guard-libertybans")
