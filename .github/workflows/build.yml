@@ -183,7 +183,7 @@ jobs:
       - name: Create SHA-256 checksum
         run: |
           sha256sum build/libs/*-all.jar > build/libs/SHA256SUMS
-          sha256sum build/libs/*-{thin,libraries}.jar > build/libs/THIN-SHA256SUMS
+          (cd build/libs && sha256sum *-{thin,libraries}.jar > THIN-SHA256SUMS)
 
       - name: Upload development artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

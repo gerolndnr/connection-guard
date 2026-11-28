@@ -10,7 +10,8 @@ import zipfile
 from verify_artifact import PACKAGE, require
 
 MANIFEST = "META-INF/connection-guard/runtime-libraries.properties"
-LIBS = PACKAGE.replace(".", "/") + "/libs/"
+PLUGIN = PACKAGE.replace(".", "/") + "/"
+LIBS = PLUGIN + "libs/"
 IGNORED = {"META-INF/MANIFEST.MF", MANIFEST}
 
 
@@ -41,6 +42,8 @@ def verify(full_path, thin_path, pack_path):
             for name in files:
                 require(jar.read(name) == full.read(name), f"Split archive changed {name}.")
         require(not any(name.startswith(LIBS) for name in thin_files), "Thin plugin still bundles relocated libraries.")
+        require(all(not name.endswith(".class") or name.startswith((PLUGIN, "net/byteflux/libby/"))
+                    for name in thin_files), "Thin plugin bundles a dependency other than its Libby loader.")
         require(all(not name.endswith(".class") or name.startswith((
             LIBS, "com/google/errorprone/annotations/", "org/intellij/lang/annotations/", "META-INF/versions/"
         )) for name in pack_files), "The libraries archive contains a plugin or bootstrap class.")
@@ -50,7 +53,7 @@ def verify(full_path, thin_path, pack_path):
                      "org/bstats/velocity/Metrics$Factory.class", "org/bstats/bungeecord/Metrics.class"):
             require(LIBS + name in pack_files, f"Missing runtime library: {name}.")
         for name in ("plugin.yml", "bungee.yml", "velocity-plugin.json", "net/byteflux/libby/LibraryManager.class",
-                     PACKAGE.replace(".", "/") + "/core/bootstrap/RuntimeLibraries.class"):
+                     PLUGIN + "core/bootstrap/RuntimeLibraries.class"):
             require(name in thin_files, f"Missing thin plugin bootstrap file: {name}.")
     return {"version": version, "standalone_bytes": full_path.stat().st_size,
             "thin_bytes": thin_path.stat().st_size, "libraries_bytes": len(payload),
