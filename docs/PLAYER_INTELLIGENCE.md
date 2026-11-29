@@ -63,7 +63,7 @@ Both are operator-only by default on Paper/Spigot; grant them with your permissi
 | A ban plugin punishes or lifts a punishment | [Contribution](#contributions): UUID, ban, mute, warning or kick, time, end, IP ban yes or no, category of the reason | Reason text, staff names, the IP of an IP ban, server names |
 | A day ends (UTC), with Plan installed and once Intel Cloud takes playtime | [Contribution](#contributions): for verified players who joined that day, UUID, the day and the minutes Plan counted | Sessions, servers, AFK time, anything else Plan knows |
 
-Requests go only to the cloud endpoint you configured, with this server's install credential, and only while the server is linked. The cloud API checks the link and the accepted terms and hands lookups and contributions to Intel Cloud, which answers from public ban lists (for example Mizan), what linked networks reported and public game statistics. Each report names its sources.
+Requests go only to the cloud endpoint you configured, with this server's install credential, and only while the server is linked. The cloud API checks the link and the accepted terms and hands lookups and contributions to Intel Cloud, which answers from public ban lists it reads itself (the web pages of LiteBans, LibertyBans and AdvancedBan), what linked networks reported and public game statistics. Each report names its sources.
 
 Reports are kept in memory only, for `provider.cache.expiration.player` minutes (default 30, at most 1440), never in SQLite, Redis or on disk. A report with sections still being fetched is kept only until Intel Cloud said it is worth asking again. Unlinking drops the cache.
 
