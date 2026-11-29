@@ -56,20 +56,23 @@ ProxyCheck and use the operator's retained key/local quota.
 
 ## Lookup contract
 
-`provider.vpn-failover.enabled: true` enables sequential failover for **all selected
+`provider.vpn-failover.enabled: true` enables ordered failover for **all selected
 VPN sources**: anonymous or keyed ProxyCheck, IPHub, VPNAPI, IPQualityScore,
 Blackbox, ip-check.net, zowi, IPQuery, IP-API, custom HTTP providers and explicitly selected API extensions.
 It is enabled by default even in existing files without a strategy selection.
 It does not enable extra sources, replace keys, change an existing ENFORCE/OBSERVE
 mode, or rewrite the file.
 
-The first concrete voting POSITIVE or NEGATIVE answer stops the chain. UNKNOWN,
+The first concrete voting POSITIVE or NEGATIVE answer in provider order decides. UNKNOWN,
 quota exhaustion, open circuits, 429, transport errors and invalid/incomplete
 answers advance to the next source within the same original whole-login deadline.
 Non-voting enrichment cannot supply a threshold vote or terminate the chain.
-A locally skipped source receives no IP. A failed network attempt can disclose the
-IP to another source; this is one request at a time, not guaranteed one recipient
-in the presence of failures. No consensus is requested while the chain is active.
+A locally skipped source receives no IP. With `provider.vpn-failover.hedge-ms`
+(300 in new files, 0 when missing), the next network request can start before the
+earlier one finishes. Its answer is held until earlier providers give no usable
+verdict, so a faster fallback cannot overrule the preferred provider. With `0`,
+requests run one at a time. An overlapping or failed request can disclose the IP
+to more than one enabled source. No consensus is requested while the chain is active.
 
 ```yaml
 provider:
@@ -89,7 +92,7 @@ extension IDs such as `extension.owned`. Unlisted enabled sources remain fallbac
 disabled sources are never activated by this list. Local observations still precede
 APIs and IP-API remains last. Duplicate, unknown or invalid IDs reject the complete
 reload draft. Each source retains its own configured budgets when reordered.
-Changing the order or mode changes the fact-cache namespace.
+Changing the order, mode or active hedge delay changes the fact-cache namespace.
 
 To restore the previous **parallel voting** behavior, change just:
 

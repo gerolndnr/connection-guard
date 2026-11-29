@@ -112,6 +112,17 @@ class VpnFailoverConfigurationTest {
         values.put("provider.vpn-failover.enabled", false);
         assertNotEquals(original.cacheNamespace, draft(values, "iphub", "vpnapi").cacheNamespace);
     }
+    @Test void onlyActiveHedgingChangesTheCacheNamespace() {
+        Map<String, Object> values = keyed();
+        String sequential = draft(values, "iphub", "vpnapi").cacheNamespace;
+        values.put("provider.vpn-failover.hedge-ms", 300);
+        assertNotEquals(sequential, draft(values, "iphub", "vpnapi").cacheNamespace);
+
+        values.put("provider.vpn-failover.enabled", false);
+        String parallel = draft(values, "iphub", "vpnapi").cacheNamespace;
+        values.remove("provider.vpn-failover.hedge-ms");
+        assertEquals(parallel, draft(values, "iphub", "vpnapi").cacheNamespace);
+    }
     @Test void invalidSwitchOrderAndBudgetAreRejectedWithoutExposingValues() {
         for (Object bad : Arrays.asList("synthetic-private-invalid", 1)) {
             Map<String, Object> values = keyed(); values.put("provider.vpn-failover.enabled", bad);
