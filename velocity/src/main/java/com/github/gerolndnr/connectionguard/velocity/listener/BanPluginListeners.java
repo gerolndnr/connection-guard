@@ -3,6 +3,7 @@ package com.github.gerolndnr.connectionguard.velocity.listener;
 import com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads;
 import com.github.gerolndnr.connectionguard.core.player.connectors.BanManagerConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.LiteBansConnector;
+import com.github.gerolndnr.connectionguard.core.player.connectors.PlanConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.Reflect;
 import com.velocitypowered.api.event.EventHandler;
 import com.velocitypowered.api.event.PostOrder;
@@ -15,13 +16,15 @@ import java.util.function.Consumer;
 /**
  * Read-only listeners for the punishments of LiteBans and BanManager on Velocity, for Player Intelligence. Registered
  * by class name at PostOrder.LAST, only for plugins that are installed; nothing of them is compiled in or bundled.
- * AdvancedBan has no Velocity version; LibertyBans is read by its separately licensed addon.
+ * AdvancedBan has no Velocity version; LibertyBans is read by its separately licensed addon. Plan Player Analytics on the
+ * proxy, when installed, gives the network's playtime ({@link PlanConnector}).
  */
 public final class BanPluginListeners {
     private BanPluginListeners() { }
 
     public static void install(Object guard, ProxyServer proxy, org.slf4j.Logger log) {
         loader(proxy, "litebans").ifPresent(LiteBansConnector::startSoon);
+        loader(proxy, "plan").ifPresent(plan -> PlanConnector.startSoon(plan, true));
         Optional<ClassLoader> banManager = loader(proxy, "banmanager");
         if (banManager.isPresent()) {
             boolean on = true;
@@ -38,7 +41,7 @@ public final class BanPluginListeners {
         }
     }
 
-    public static void uninstall() { LiteBansConnector.stop(); }
+    public static void uninstall() { LiteBansConnector.stop(); PlanConnector.stop(); }
 
     private static Optional<ClassLoader> loader(ProxyServer proxy, String id) {
         return proxy.getPluginManager().getPlugin(id).flatMap(PluginContainer::getInstance).map(instance -> instance.getClass().getClassLoader());

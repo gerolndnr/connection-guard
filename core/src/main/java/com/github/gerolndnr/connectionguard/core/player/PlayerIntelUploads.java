@@ -46,7 +46,7 @@ public final class PlayerIntelUploads {
 
     /** Sources the protocol knows (ContributionSource); anything else is sent as "other". */
     public static final Set<String> SOURCES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "connectionguard", "litebans", "advancedban", "libertybans", "banmanager", "other")));
+            "connectionguard", "litebans", "advancedban", "libertybans", "banmanager", "plan", "other")));
     static final Set<String> TYPES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("ban", "mute", "warn", "kick")));
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private static final Pattern REF = Pattern.compile("[A-Za-z0-9:_.-]{1,96}");
@@ -171,6 +171,25 @@ public final class PlayerIntelUploads {
         return current.offer("punishment_revoked", "revoked|" + src + "|" + ref, item);
     }
 
+    /**
+     * Minutes a verified player played on one UTC day, from Plan ({@code PlanConnector}). Only for finished days of the
+     * last week; Intel Cloud keeps the highest value per day, so reporting a day again is harmless.
+     */
+    public static boolean played(UUID uuid, long day, int minutes) {
+        Runtime current = runtime;
+        if (current == null || !current.collecting("playtime")) return false;
+        long now = clock.getAsLong(), dayMillis = TimeUnit.DAYS.toMillis(1);
+        if (uuid == null || uuid.version() != 4 || minutes < 1 || minutes > 1440 || day % dayMillis != 0 || day + dayMillis > now
+                || now - day > TimeUnit.DAYS.toMillis(6)) return false;
+        JsonObject item = new JsonObject();
+        item.addProperty("kind", "playtime");
+        item.addProperty("source", "plan");
+        item.addProperty("uuid", uuid.toString());
+        item.addProperty("day", day);
+        item.addProperty("minutes", minutes);
+        return current.offer("playtime", "playtime|" + uuid + "|" + day + "|" + minutes, item);
+    }
+
     /** Whether an item of this kind would be collected now. */
     public static boolean collecting(String kind) {
         Runtime current = runtime;
@@ -187,7 +206,8 @@ public final class PlayerIntelUploads {
         String connectors;
         synchronized (CONNECTED) { connectors = CONNECTED.isEmpty() ? "none" : String.join(",", CONNECTED.keySet()); }
         if (current == null) return "Player Intelligence contributions: off (Connection Guard Cloud is off); ban plugins: " + connectors;
-        return current.describe(connectors);
+        String plan = connectors.contains("plan") ? "; " + com.github.gerolndnr.connectionguard.core.player.connectors.PlanConnector.describe() : "";
+        return current.describe(connectors) + plan;
     }
 
     // ---- address class ----------------------------------------------------------------------------
@@ -345,7 +365,8 @@ public final class PlayerIntelUploads {
                 t.addProperty("signature", textures.signature);
                 item.add("textures", t);
             }
-            offer("login_observation", null, item);
+            if (offer("login_observation", null, item))
+                com.github.gerolndnr.connectionguard.core.player.connectors.PlanConnector.observed(uuid, now);
         }
 
         boolean offer(String kind, String dedupe, JsonObject json) {

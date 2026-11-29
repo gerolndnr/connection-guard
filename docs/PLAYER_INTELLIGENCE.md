@@ -61,6 +61,7 @@ Both are operator-only by default on Paper/Spigot; grant them with your permissi
 | `/cg player <player>` | Lookup: that UUID | IP address, name |
 | A verified player has joined | [Contribution](#contributions): UUID, name, how the account was verified, the signed skin, the address class and, only if nothing marked the address as a VPN, relay or hosting network, the address | Rules, verdict reasons, provider answers |
 | A ban plugin punishes or lifts a punishment | [Contribution](#contributions): UUID, ban, mute, warning or kick, time, end, IP ban yes or no, category of the reason | Reason text, staff names, the IP of an IP ban, server names |
+| A day ends (UTC), with Plan installed and once Intel Cloud takes playtime | [Contribution](#contributions): for verified players who joined that day, UUID, the day and the minutes Plan counted | Sessions, servers, AFK time, anything else Plan knows |
 
 Requests go only to the cloud endpoint you configured, with this server's install credential, and only while the server is linked. The cloud API checks the link and the accepted terms and hands lookups and contributions to Intel Cloud, which answers from public ban lists (for example Mizan), what linked networks reported and public game statistics. Each report names its sources.
 
@@ -88,7 +89,9 @@ Before it collects anything, the plugin asks Intel Cloud which kinds it takes, w
 - **The address, for alt-account counts only:** with the login, the address class (VPN, relay, hosting or unknown) is sent. The address itself is sent only if the class is unknown and the address is public. Intel Cloud hashes it at once with a secret key and the current month, never stores the address, keeps the hash 30 days and reports only how many accounts share an address, never which.
 - **Punishments from ban plugins:** ban, mute, warning or kick, the UUID, when it was issued and when it ends, and whether it is an IP ban. The reason is sorted into a category on this server (cheating, evasion, chat, griefing, exploit, bot, scam, harassment, other or unknown), with terms in several languages. Only the category is sent. Lifting a punishment before it ends (unban, unmute, pardon) is sent as well, so Intel Cloud does not count it as in force. A punishment ending on time sends nothing.
 
-Never sent: the reason text, staff names, server names, the address of an IP ban, punishments of offline-mode or Bedrock UUIDs, and punishments of addresses without an account.
+- **Playtime from Plan Player Analytics** (only once Intel Cloud takes `playtime`; until then nothing is collected): for each verified player whose login was contributed, the minutes Plan counted on that UTC day, at most 1,440. On a proxy that is the sum over every server in Plan's database, the network's playtime; on a game server, that server's own sessions. Plan stores a session when it ends, so each day is sent just after midnight UTC, at noon and the next midnight, but only when the minutes changed. Intel Cloud keeps the highest value per player, network and day, so a proxy and a game server that both send never count a day twice. Reports show the minutes of the last 30 days, summed over trusted networks and your own.
+
+Never sent: the reason text, staff names, server names, the address of an IP ban, punishments of offline-mode or Bedrock UUIDs, punishments of addresses without an account, and Plan's sessions, servers or AFK time.
 
 ### Ban plugins
 
@@ -102,6 +105,10 @@ Never sent: the reason text, staff names, server names, the address of an IP ban
 Connection Guard only listens: it never changes a punishment, reads no database and keeps none of the ban plugin's classes. Punishments issued while Connection Guard runs are contributed; older ones are not uploaded. When a network runs its ban plugin on the proxy, install Connection Guard there too. `/cg player status` lists the connected ban plugins.
 
 Other ban plugins can feed punishments through the [API](ADMISSION_API.md#punishment-feeds).
+
+### Plan Player Analytics
+
+Plan 5 with its Query API, on Paper/Spigot, Velocity or BungeeCord: nothing more to install. Connection Guard asks Plan through its public Query API (`CommonQueries#fetchPlaytime`), on a thread of its own and with a short pause between players. It reads only the minutes per day, never writes, and keeps none of Plan's classes. Players that joined while Connection Guard was stopped, and days older than six days, are not sent. `/cg player status` shows `plan` among the connected plugins and the counts of player-days waiting, reported and failed.
 
 ### Delivery
 

@@ -40,7 +40,8 @@ import java.util.HashMap;
         authors = {"gerolndnr"},
         dependencies = {@com.velocitypowered.api.plugin.Dependency(id="floodgate", optional=true),
                 @com.velocitypowered.api.plugin.Dependency(id="litebans", optional=true),
-                @com.velocitypowered.api.plugin.Dependency(id="banmanager", optional=true)}
+                @com.velocitypowered.api.plugin.Dependency(id="banmanager", optional=true),
+                @com.velocitypowered.api.plugin.Dependency(id="plan", optional=true)}
 )
 public class ConnectionGuardVelocityPlugin {
     private final ProxyServer proxyServer;

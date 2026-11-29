@@ -4,6 +4,7 @@ import com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads;
 import com.github.gerolndnr.connectionguard.core.player.connectors.AdvancedBanConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.BanManagerConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.LiteBansConnector;
+import com.github.gerolndnr.connectionguard.core.player.connectors.PlanConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.Reflect;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -17,7 +18,8 @@ import java.util.logging.Logger;
 /**
  * Read-only listeners for the punishments of LiteBans, AdvancedBan and BanManager, for Player Intelligence. Registered
  * by class name at MONITOR, only for plugins that are installed; nothing of them is compiled in or bundled. They never
- * cancel, change or delay the other plugin's events, and collect nothing while contributions are off.
+ * cancel, change or delay the other plugin's events, and collect nothing while contributions are off. Plan Player
+ * Analytics, when installed, gives this server's own playtime ({@link PlanConnector}).
  */
 public final class BanPluginListeners implements Listener {
     private BanPluginListeners() { }
@@ -27,6 +29,8 @@ public final class BanPluginListeners implements Listener {
         BanPluginListeners listener = new BanPluginListeners();
         Plugin liteBans = plugins.getPlugin("LiteBans");
         if (liteBans != null) LiteBansConnector.startSoon(liteBans.getClass().getClassLoader());
+        Plugin plan = plugins.getPlugin("Plan");
+        if (plan != null) PlanConnector.startSoon(plan.getClass().getClassLoader(), false);
         Plugin advancedBan = plugins.getPlugin("AdvancedBan");
         if (advancedBan != null) {
             ClassLoader loader = advancedBan.getClass().getClassLoader();
@@ -49,7 +53,7 @@ public final class BanPluginListeners implements Listener {
         }
     }
 
-    public static void uninstall() { LiteBansConnector.stop(); }
+    public static void uninstall() { LiteBansConnector.stop(); PlanConnector.stop(); }
 
     private static void connected(String source, boolean on, Logger log) {
         if (on) PlayerIntelUploads.connected(source);
