@@ -122,9 +122,9 @@ def main():
                 result.update(runtime=RUNTIME.name,runtime_sha256=RUNTIME_SHA)
         instance.ready()
         until(lambda:any('http://127.0.0.1:'+str(http.server_port)+'/link/7KQM-4P2X?src=console' in line for line in instance.transcript),'console setup link')
-        assert any('FREE CLOUD DASHBOARD' in line for line in instance.transcript)
-        assert sum('============================================================' in line for line in instance.transcript)>=2
-        record('framed-console-banner-with-confirmed-console-source-link')
+        assert not any('/link/' in line and '?src=console' not in line for line in instance.transcript), 'a link without its code'
+        assert not any('free' in line.lower() for line in instance.transcript if 'Connection Guard' in line or '/link/' in line)
+        record('console-shows-personal-link-only-once-it-carries-the-code')
         clients=Clients(instance)
         def connect(name):
             begin=len(clients.transcript); native_begin=len(instance.transcript); started=time.monotonic(); clients.write('connect '+name)
@@ -138,13 +138,13 @@ def main():
         begin,started=connect('CGStaff')
         link=until(lambda:hints(begin,'CGStaff'),'staff clickable setup link')[0]
         elapsed=time.monotonic()-started; assert elapsed>=1.5 and elapsed<15
-        for token in ['open_url','green','bold','underlined']: assert token in link, link
+        for token in ['open_url','aqua','bold','underlined']: assert token in link, link
         assert ('127.0.0.1:'+str(http.server_port)) in link
         result['staff_hint_after_connect_ms']=round(elapsed*1000)
         if native_backend:
             delayed=until(lambda:next((line for line in instance.transcript if 'NOTICE_DELAY CGStaff ms=' in line),None),'owning entity region delayed task')
             assert int(re.search('ms=([0-9]+)',delayed)[1])>=1500
-        record('actual-staff-join-receives-delayed-native-green-clickable-component')
+        record('actual-staff-join-receives-delayed-native-clickable-component')
         close('CGStaff'); begin,_=connect('CGStaff'); time.sleep(3); assert not hints(begin,'CGStaff'); close('CGStaff')
         record('actual-rejoin-does-not-repeat-hint')
         begin,_=connect('CGRegular'); time.sleep(3); assert not hints(begin,'CGRegular'); close('CGRegular')
@@ -156,16 +156,16 @@ def main():
         clients=Clients(instance); begin,_=connect('CGStaff'); time.sleep(3); assert not hints(begin,'CGStaff'); close('CGStaff')
         record('clean-native-restart-preserves-once-per-installation')
         if native_backend:
-            settings['identity']['trust-forwarded-uuid']=True; instance.write(settings); instance.command('cg reload','Config has been reloaded!')
+            settings['identity']['trust-forwarded-uuid']=True; instance.write(settings); instance.command('cg reload','Reloaded config.yml and the messages.')
             begin,_=connect('CGBackend'); time.sleep(3); assert not hints(begin,'CGBackend'); close('CGBackend')
-            settings['identity']['trust-forwarded-uuid']=False; instance.write(settings); instance.command('cg reload','Config has been reloaded!')
+            settings['identity']['trust-forwarded-uuid']=False; instance.write(settings); instance.command('cg reload','Reloaded config.yml and the messages.')
             begin,_=connect('CGBackend'); until(lambda:hints(begin,'CGBackend'),'standalone hint after proxy suppression'); close('CGBackend')
             record('forwarded-backend-suppression-does-not-consume-once-only-hint')
         with lock: state['claimed']=True
-        until(lambda:any('Connection Guard Cloud: linked to' in line for line in instance.transcript),'native confirmed linking')
-        before=sum('FREE CLOUD DASHBOARD' in line for line in instance.transcript)
+        until(lambda:any('Linked to "Owned fixture"' in line for line in instance.transcript),'native confirmed linking')
+        before=sum('?src=console' in line for line in instance.transcript)
         begin,_=connect('CGLinked'); time.sleep(3); assert not hints(begin,'CGLinked'); close('CGLinked')
-        assert before==sum('FREE CLOUD DASHBOARD' in line for line in instance.transcript)
+        assert before==sum('?src=console' in line for line in instance.transcript)
         record('confirmed-linked-installation-stays-quiet')
         instance.command('cg cloud disable','Cloud is off and stays off')
         begin,_=connect('CGOff'); time.sleep(3); assert not hints(begin,'CGOff'); close('CGOff')

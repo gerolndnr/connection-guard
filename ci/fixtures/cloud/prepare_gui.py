@@ -22,7 +22,7 @@ with zipfile.ZipFile(proxy) as z:config=z.read('default-velocity.toml').decode()
 with socket.socket() as reserve:reserve.bind(('127.0.0.1',0));port=reserve.getsockname()[1]
 with socket.socket() as reserve:reserve.bind(('127.0.0.1',0));backend=reserve.getsockname()[1]
 config,count=re.subn(r'^bind = "[^\"]+"$','bind = "127.0.0.1:'+str(port)+'"',config,flags=re.M);assert count==1
-for before,after in [('online-mode = true','online-mode = false'),('force-key-authentication = true','force-key-authentication = false'),('login-ratelimit = 3000','login-ratelimit = 0'),('compression-threshold = 256','compression-threshold = -1')]:assert before in config;config=config.replace(before,after)
+for before,after in [('online-mode = true','online-mode = false'),('force-key-authentication = true','force-key-authentication = false'),('login-ratelimit = 3000','login-ratelimit = 0'),('compression-threshold = 256','compression-threshold = -1'),('haproxy-protocol = false','haproxy-protocol = true')]:assert before in config;config=config.replace(before,after)
 config,count=re.subn(r'^player-info-forwarding-mode = "(?:NONE|none|MODERN|modern)"$','player-info-forwarding-mode = "none"',config,flags=re.M);assert count==1
 config,count=re.subn(r'^(lobby|factions|minigames) = "[^\"]+"$',lambda m:m.group(1)+' = "127.0.0.1:'+str(backend)+'"',config,flags=re.M);assert count==3
 (dir/'velocity.toml').write_text(config)

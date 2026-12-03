@@ -16,7 +16,9 @@ import yaml
 from backend_fixture import Backend, RUNTIMES
 from release_native_challenge_test import Clients, FIXTURE, NATIVE, NATIVE_SHA
 from release_redis_velocity_test import Proxy
-from release_velocity_test import ROOT, JAVA, PROXY, PROXY_SHA
+from release_velocity_test import ROOT, JAVA, PROXY, PROXY_SHA, PLAYER
+
+CHECKOUT = Path(__file__).resolve().parents[4]
 
 TIMEOUT = 6
 
@@ -38,9 +40,9 @@ def main():
     assert hashlib.sha256(PROXY.read_bytes()).hexdigest() == PROXY_SHA
     assert hashlib.sha256(NATIVE.read_bytes()).hexdigest() == NATIVE_SHA
     artifact = args.artifact.resolve()
-    assert artifact.is_relative_to(ROOT/'repository/build/libs') and not args.artifact.is_symlink()
+    assert artifact.is_relative_to(CHECKOUT/'build/libs') and not args.artifact.is_symlink()
     assert re.fullmatch('[0-9a-f]{64}',args.sha256) and hashlib.sha256(artifact.read_bytes()).hexdigest()==args.sha256
-    addon = next((ROOT/'repository/adapters/limbo/build/libs').glob('*.jar'))
+    addon = next((CHECKOUT/'adapters/limbo/build/libs').glob('*.jar'))
     assert re.fullmatch('[0-9a-f]{64}',args.addon_sha256) and hashlib.sha256(addon.read_bytes()).hexdigest()==args.addon_sha256
     work = ROOT/'.runtime/backend-smoke'/args.fixture
     assert not work.exists()
@@ -67,7 +69,7 @@ def main():
     settings['provider']['geo']['service'] = 'Disabled'
     settings['operation'] = {'mode':'ENFORCE'}
     settings['behavior']['vpn'].update({'exemptions':[],'notify-staff':False,'use-permission-exemption':False})
-    settings['behavior']['geo'].update({'exemptions':['127.0.0.1'],'notify-staff':False,'use-permission-exemption':False})
+    settings['behavior']['geo'].update({'exemptions':[PLAYER],'notify-staff':False,'use-permission-exemption':False})
     settings['failure-policy'] = {'vpn':'CLOSED','geo':'OPEN'}
     requests = []
     positive = {'value':True}
@@ -129,10 +131,10 @@ def main():
         backend = Backend(work/'server',args.platform,artifact,backend_settings,addon=backend_addon,native_forwarding_secret=secret)
         backend.ready()
         proxy = Proxy(work/'proxy',artifact,settings,extra_plugins=[addon,NATIVE],extra_plugin_configs=configs,
-                      owned_backend_port=backend.port,native_forwarding_secret=secret)
+                      owned_backend_port=backend.port,native_forwarding_secret=secret,proxy_protocol=True)
         proxy.ready()
         assert any('challenge enabled; no identity' in line for line in proxy.transcript)
-        clients = Clients(proxy.port,work,version='1.21.11')
+        clients = Clients(proxy.port,work,version='1.21.11',address=PLAYER)
         clients.command('connect CGUnsolved')
         code = clients.solve('CGUnsolved')
         time.sleep(.25)
@@ -200,7 +202,7 @@ def main():
         passed('same-name reconnect needs its new actual challenge and cannot reuse previous admitted receipt')
         clients.command('connect CGReload')
         clients.solve('CGReload')
-        proxy.command('cg reload','Config has been reloaded!')
+        proxy.command('cg reload','Reloaded config.yml and the messages.')
         clients.wait('CGReload','end',TIMEOUT+5)
         assert len(requests)==4 and len(joins())==3
         alive('CGJoinedOne')
@@ -208,7 +210,7 @@ def main():
         passed('policy reload rejects pending challenge without removing already admitted backend players')
         settings['operation']['mode']='OBSERVE'
         proxy.write(settings)
-        proxy.command('cg reload','Config has been reloaded!')
+        proxy.command('cg reload','Reloaded config.yml and the messages.')
         positive['value']=True
         start = len(backend.transcript)
         clients.command('connect CGObserved')

@@ -3,7 +3,7 @@
 import argparse, concurrent.futures, hashlib, json, os, re, socket, subprocess, time, zipfile
 from pathlib import Path
 import yaml
-from release_velocity_test import ROOT, JAVA, PROXY, PROXY_SHA, login
+from release_velocity_test import ROOT, JAVA, PROXY, PROXY_SHA, PLAYER, login
 from release_redis_velocity_test import Proxy
 from release_native_bungee_test import Bungee, RUNTIME, RUNTIME_SHA
 from backend_fixture import Backend, RUNTIMES
@@ -20,9 +20,10 @@ def wait_until(runtime, test, seconds=15):
     raise RuntimeError('Missing owned policy evidence')
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--checkout',choices=['policy-differentiation','policy-simulation','policy-shadow'],default='policy-differentiation');parser.add_argument('--platform',choices=['velocity','bungee','paper','folia'],required=True)
+    parser=argparse.ArgumentParser();parser.add_argument('--checkout',choices=['policy-differentiation','policy-simulation','policy-shadow'],default='policy-shadow');parser.add_argument('--platform',choices=['velocity','bungee','paper','folia'],required=True)
     parser.add_argument('--fixture',required=True);parser.add_argument('--artifact',type=Path,required=True);parser.add_argument('--sha256',required=True);args=parser.parse_args()
-    checkout=ROOT/args.checkout;artifact=args.artifact.resolve()
+    # --checkout names the feature level the cases expect (the historical checkouts are archived); the source is this checkout.
+    checkout=Path(__file__).resolve().parents[3];artifact=args.artifact.resolve()
     assert artifact.is_relative_to(checkout/'build/libs') and digest(artifact)==args.sha256
     assert re.fullmatch('[a-z0-9-]+',args.fixture)
     os.environ['CONNECTIONGUARD_CLOUD']='false'
@@ -64,16 +65,16 @@ def main():
         'synthetic_offline_clients':True,'real_account_authentication_tested':False,'telemetry_submission_tested':False,'cases':[]}
     runtime=clients=None;reservation=None
     try:
-        if backend:runtime=Backend(work/'server',args.platform,artifact,settings,addon=addon)
-        elif args.platform=='bungee':runtime=Bungee(work/'proxy',artifact,addon,settings,[],{},False)
+        if backend:runtime=Backend(work/'server',args.platform,artifact,settings,addon=addon,proxy_protocol=True)
+        elif args.platform=='bungee':runtime=Bungee(work/'proxy',artifact,addon,settings,[],{},False,proxy_protocol=True)
         else:
             reservation=socket.socket();reservation.bind(('127.0.0.1',0))
-            runtime=Proxy(work/'proxy',artifact,settings,addon=addon,reserved_backend_port=reservation.getsockname()[1])
-        runtime.ready();runtime.command('cg reload','Config has been reloaded!')
-        if backend:clients=Clients(runtime)
+            runtime=Proxy(work/'proxy',artifact,settings,addon=addon,reserved_backend_port=reservation.getsockname()[1],proxy_protocol=True)
+        runtime.ready();runtime.command('cg reload','Reloaded config.yml and the messages.')
+        if backend:clients=Clients(runtime,PLAYER)
         def state():return {k:int(v) for k,v in re.findall(r'(calls|geoCalls|actions)=(\d+)',runtime.command('fixture-policy status','POLICY_STATUS'))}
         def configure():
-            runtime.write(settings);runtime.command('cg reload','Config has been reloaded!')
+            runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.')
         def connect(name,expected,reason):
             start=len(runtime.transcript)
             if backend:
@@ -83,7 +84,7 @@ def main():
                     clients.write('close '+name);clients.wait('CLIENT '+name+' end')
                 else:assert expected in clients.denial(name),name
             else:
-                message=login(runtime.port,name)
+                message=login(runtime.port,name,PLAYER)
                 assert message=='LOGIN_SUCCESS' if expected=='ALLOW' else expected in message,(name,message)
             records=wait_until(runtime,lambda:[line for line in runtime.transcript[start:] if 'POLICY_OBS ' in line])
             assert len(records)==1 and 'reason='+reason in records[0] and 'outcome='+('ALLOW' if expected=='ALLOW' else 'DENY') in records[0],records
@@ -117,7 +118,7 @@ def main():
             assert after['calls']==before['calls']+1 and after['geoCalls']==before['geoCalls'] and after['actions']==before['actions']
             runtime.command('cg policy shadow status','Shadow ACTIVE: compared 1; changed outcomes: 1;')
             result['cases'].append('candidate_denial_never_kicks_or_adds_actions_to_actual_allowed_login')
-            settings['operation']['mode']='INVALID';runtime.write(settings);runtime.command('cg reload','Reload rejected; active settings preserved.')
+            settings['operation']['mode']='INVALID';runtime.write(settings);runtime.command('cg reload','Reload refused; the current settings stay active.')
             before=state();connect('CGShadowBad','ALLOW','FLAG_ALLOWED');assert state()['actions']==before['actions']
             runtime.command('cg policy shadow status','Shadow ACTIVE: compared 2; changed outcomes: 2;')
             result['cases'].append('invalid_reload_preserves_active_shadow_and_live_policy')
@@ -142,22 +143,22 @@ def main():
         connect('CGPolicyWhite','ALLOW','CHECKS_COMPLETE');result['cases'].append('real_geo_whitelist_allows_listed_country')
         settings['behavior']['geo']['list']=[];configure();runtime.command('fixture-policy geo','POLICY_STATUS')
         connect('CGPolicyEmpty','not allowed','GEO_FLAG');result['cases'].append('real_empty_geo_whitelist_blocks_known_country')
-        settings['behavior']['geo']['list']=['de'];runtime.write(settings);runtime.command('cg reload','Reload rejected; active settings preserved.')
+        settings['behavior']['geo']['list']=['de'];runtime.write(settings);runtime.command('cg reload','Reload refused; the current settings stay active.')
         connect('CGPolicyInvalid','not allowed','GEO_FLAG');result['cases'].append('invalid_country_draft_preserves_actual_active_policy')
         settings['behavior']['geo']['list']=[];settings['behavior']['geo']['type']='BLACKLIST'
-        settings['behavior']['vpn']['exemptions']=['127.0.0.1'];configure();runtime.command('fixture-policy geo','POLICY_STATUS')
+        settings['behavior']['vpn']['exemptions']=[PLAYER];configure();runtime.command('fixture-policy geo','POLICY_STATUS')
         runtime.command('fixture-policy hold','POLICY_STATUS');start=len(runtime.transcript)
         def pending_connect():
             if backend:
                 clients.write('connect CGPolicyLate');return None
-            return login(runtime.port,'CGPolicyLate')
+            return login(runtime.port,'CGPolicyLate',PLAYER)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             future=pool.submit(pending_connect)
             wait_until(runtime,lambda:any('POLICY_GEO_WAITING' in line for line in runtime.transcript[start:]))
-            runtime.command('cg deny add 127.0.0.1 vpn 5m Synthetic late deny','Stored rule-')
+            runtime.command('cg deny add '+PLAYER+' vpn 5m Synthetic late deny','Refusing '+PLAYER+' from now on')
             runtime.command('fixture-policy release','POLICY_STATUS')
-            if backend:assert 'access policy' in clients.denial('CGPolicyLate')
-            else:assert 'access policy' in future.result(timeout=10)
+            if backend:assert 'A rule of this server' in clients.denial('CGPolicyLate')
+            else:assert 'A rule of this server' in future.result(timeout=10)
         records=wait_until(runtime,lambda:[line for line in runtime.transcript[start:] if 'POLICY_OBS ' in line])
         assert len(records)==1 and 'reason=ACCESS_RULE' in records[0] and 'vpn=EXEMPT' in records[0],records
         result['cases'].append('deny_added_during_pending_geo_overrides_prior_vpn_exemption')

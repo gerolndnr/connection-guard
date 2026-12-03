@@ -16,6 +16,9 @@ import subprocess
 import threading
 import time
 
+# The synthetic player's documentation address (RFC 5737), as release_velocity_test.PLAYER; see webhooks/driver.py.
+PLAYER = '192.0.2.44'
+
 
 def restart_process(runtime, work):
     """Restart the same owned directory, preserving policy bytes and JVM limits."""
@@ -114,7 +117,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
     case('native_inspect_status_do_not_write_rules_query_sources_or_activate')
 
     # First obtain an actual settings+rules base edit, then reject its old token.
-    stored = runtime.command('cg deny add 198.51.100.1 all permanent Synthetic legacy version rule', 'Stored rule-')
+    stored = runtime.command('cg deny add 198.51.100.1 all permanent Synthetic legacy version rule', 'Refusing 198.51.100.1 from now on')
     assert '198.51.100.1' in stored
     changed = status(); legacy = journal_file.read_bytes()
     preserve('cg policy activate version-candidate ' + reviewed + ' ' + baseline['expected'], changed, legacy)
@@ -167,13 +170,12 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
             'cg policy release ' + held['expected'],
         ]:
             preserve(command, held)
-        runtime.command('cg reload', 'Reload rejected; active settings preserved.')
+        runtime.command('cg reload', 'Reload refused; the current settings stay active.')
         assert status() == held
-        late = runtime.command('cg deny add 127.0.0.1 all 5m Synthetic held admission deny', 'Stored rule-')
-        late_id = re.search(r'Stored (rule-[a-f0-9-]+)', late)[1]
+        runtime.command('cg deny add ' + PLAYER + ' all 5m Synthetic held admission deny', 'Refusing ' + PLAYER + ' from now on')
         runtime.command('fixture-policy release-admission', 'POLICY_STATUS')
         outcome = future.result(timeout=10)
-        assert 'access policy' in outcome, outcome
+        assert 'A rule of this server' in outcome, outcome
     finally:
         # Idempotent unblocking, including assertion or command failures.
         try:
@@ -187,7 +189,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
         time.sleep(.02); records = [line for line in runtime.transcript[begin:] if 'POLICY_OBS ' in line]
     assert len(records) == 1 and 'reason=ACCESS_RULE' in records[0] and 'outcome=DENY' in records[0]
     assert status()['active'] == 0 and state()['calls'] == before['calls'] + 1
-    runtime.command('cg deny remove ' + late_id, 'Rule removed.')
+    runtime.command('cg deny remove ' + PLAYER, 'Removed the deny rule for ' + PLAYER)
     case('native_pre_provider_login_blocks_all_transitions_reload_but_accepts_late_staff_deny_with_one_later_detection')
 
     # The shared RULES edits may evict original (history is intentionally three).
@@ -208,7 +210,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
     saved_settings = copy.deepcopy(settings)
     try:
         settings['operation']['mode'] = 'OBSERVE'
-        runtime.write(settings); runtime.command('cg reload', 'Reload rejected; active settings preserved.')
+        runtime.write(settings); runtime.command('cg reload', 'Reload refused; the current settings stay active.')
         assert status()['revision'] == recovered['revision'] and journal_file.read_bytes() == committed_bytes
         connect('CGVersionConf', 'ALLOW', 'FLAG_ALLOWED')
     finally:
@@ -219,7 +221,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
     assert not overlay.exists()
     try:
         overlay.write_text(json.dumps({'version': 1, 'values': {'operation.mode': 'ENFORCE'}})); overlay.chmod(0o600)
-        runtime.command('cg reload', 'Reload rejected; active settings preserved.')
+        runtime.command('cg reload', 'Reload refused; the current settings stay active.')
         assert status()['owner'] == 'LOCAL_VERSION' and journal_file.read_bytes() == committed_bytes
         connect('CGVersionCloud', 'ALLOW', 'FLAG_ALLOWED')
     finally:
@@ -228,7 +230,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
 
     try:
         journal_file.write_text('{"schema":1,"broken":true}')
-        runtime.command('cg reload', 'Reload rejected; active settings preserved.')
+        runtime.command('cg reload', 'Reload refused; the current settings stay active.')
         active = status(); assert active['revision'] == recovered['revision'] and active['policy'] == recovered['policy']
         connect('CGVersionBad', 'ALLOW', 'FLAG_ALLOWED')
     finally:
@@ -245,7 +247,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
 
     expired = int(time.time() * 1000) - 1000
     expired_policy = dict(candidate, kick_vpn=True, rules=[dict(id='expired-native', effect='ALLOW', scope='ALL',
-                         target='127.0.0.1', expires_at=expired, reason='Synthetic already expired grant')])
+                         target=PLAYER, expires_at=expired, reason='Synthetic already expired grant')])
     candidate_file.write_text(json.dumps(expired_policy)); expired_revision = activate()['revision']
     connect('CGVersionOld', 'VPN', 'VPN_FLAG')
     candidate_file.write_text(json.dumps(candidate)); activate()
@@ -260,7 +262,7 @@ def run_versions(runtime, connect, state, configure, restart, settings, data, re
     runtime.command('cg policy history', 'Policy owner='); runtime.wait('expected=')
     for revision in journal['revisions']:
         line = runtime.wait('revision=' + revision['id'] + ' operation=')
-        assert '127.0.0.1' not in line and 'Synthetic' not in line and 'expired-native' not in line
+        assert PLAYER not in line and 'Synthetic' not in line and 'expired-native' not in line
     case('native_history_is_bounded_and_does_not_print_private_targets_notes_or_observations')
 
     result['version_final_revision'] = status()['revision']
