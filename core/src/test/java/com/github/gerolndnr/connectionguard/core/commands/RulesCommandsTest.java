@@ -42,4 +42,32 @@ class RulesCommandsTest {
         assertEquals("operator:Fixture VPN Company", ConnectionGuard.getRuleStore().snapshot().get(0).getTarget());
         assertEquals("Synthetic rule", ConnectionGuard.getRuleStore().snapshot().get(0).getReason());
     }
+    @Test void anAddressRuleIsShownAndRemovedByTheAddressAsTyped() throws Exception {
+        List<String> added = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch stored = new CountDownLatch(2);
+        RulesCommands.handle(new String[]{"deny", "add", "198.51.100.1", "all", "permanent", "Fixture"}, permission -> true, text -> { added.add(text); stored.countDown(); });
+        assertTrue(stored.await(2, TimeUnit.SECONDS));
+        assertEquals("198.51.100.1/32", ConnectionGuard.getRuleStore().snapshot().get(0).getTarget());
+        assertTrue(added.get(0).startsWith("Refusing 198.51.100.1 from now on"), added.get(0));
+        assertTrue(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(added.get(1)).trim().equals("Undo: /cg deny remove 198.51.100.1"), added.get(1));
+        List<String> listed = new ArrayList<>();
+        RulesCommands.handle(new String[]{"deny", "list"}, permission -> true, listed::add);
+        assertFalse(String.join("\n", listed).contains("/32"));
+        CountDownLatch removed = new CountDownLatch(1); List<String> reply = new ArrayList<>();
+        RulesCommands.handle(new String[]{"deny", "remove", "198.51.100.1"}, permission -> true, text -> { reply.add(text); removed.countDown(); });
+        assertTrue(removed.await(2, TimeUnit.SECONDS));
+        assertEquals("Removed the deny rule for 198.51.100.1.", reply.get(0));
+        assertTrue(ConnectionGuard.getRuleStore().snapshot().isEmpty());
+        List<String> missing = new ArrayList<>();
+        RulesCommands.handle(new String[]{"deny", "remove", "198.51.100.1"}, permission -> true, missing::add);
+        assertEquals(Collections.singletonList("No deny rule matches 198.51.100.1."), missing);
+    }
+    @Test void displayDropsOnlyTheSingleAddressPrefix() {
+        assertEquals("192.0.2.1", RulesCommands.display("192.0.2.1/32"));
+        assertEquals("192.0.2.0/24", RulesCommands.display("192.0.2.0/24"));
+        assertEquals("2001:db8::1", RulesCommands.display("2001:db8::1/128"));
+        assertEquals("operator:Fixture VPN", RulesCommands.display("operator:Fixture VPN"));
+        assertTrue(RulesCommands.sameTarget("192.0.2.1/32", "192.0.2.1"));
+        assertFalse(RulesCommands.sameTarget("192.0.2.0/24", "192.0.2.1"));
+    }
 }

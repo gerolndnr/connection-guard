@@ -78,3 +78,15 @@ Reports stay in memory for `provider.cache.expiration.player` minutes (default 3
 - with Plan Player Analytics installed, and only once Intel Cloud takes playtime: for each of those verified players, the UUID, the UTC day and the minutes Plan counted that day. Intel Cloud keeps the minutes per day 35 days and their monthly sum with the account history.
 
 Never sent: the reason text (it is classified on the server and dropped), staff names, server names, the address of an IP ban, Plan's sessions and AFK time, rules and verdict reasons. Other networks see these contributions only as counts, never with the network's name. Contributions wait in memory only, at most 5,000; unlinking drops what was not sent. Turn them off with `cloud.contribute-player-intel: false` here, or for the whole network in the dashboard; any Cloud off switch stops them too. The first time contributions start, the console says what is sent. [Contributions](PLAYER_INTELLIGENCE.md#contributions).
+
+## Update checks, from 0.7.0
+
+The plugin asks for the signed release list 30 seconds after start and then every 12 hours, from a host the server already talks to: `intel.connectionguard.net` with Intel on, otherwise the configured `cloud.endpoint` when linked. Without either, it asks only when staff run `/cg update check`. `updates.notify: false` hides the notices; the check still runs so that `/cg update` stays current. The request carries no player data, no installation ID and no link secret; besides the connection address the host sees only the User-Agent `ConnectionGuard/<version> (update check)`.
+
+A JAR is downloaded only after `/cg update install` or with `updates.auto` set by the operator, from GitHub's release assets (Modrinth's file host if GitHub fails). Those hosts see the server's address and the same User-Agent and apply their own privacy terms.
+
+`plugins/ConnectionGuard/updates/state.json` stays on the server. It holds the issue time of the last list, the prepared release and `auto` mode, and for each staff member who saw a notice a SHA-256 hash of the UUID with the last release they were told about; at most 4,096 entries, no names. It is never included in Cloud sync or error reports. [Updates](UPDATES.md).
+
+## Kick codes, from 0.7.0
+
+Each refusal gets a four-character code on the kick screen, so staff can look the decision up with `/cg explain <code>`. `plugins/ConnectionGuard/recent-decisions.json` keeps, per code, the time, player name, connection address, outcome, reason, network operator and country of the last 24 hours, at most 10,000 entries; older ones are dropped. The file is written at most every 30 seconds, readable only by the server's user on POSIX systems, and never sent anywhere: not to Cloud, error reports, webhooks or addon observers. Deleting it while the server is stopped clears all codes. Operators name this log in their own privacy information.

@@ -42,7 +42,8 @@ class IntelCloudPlayerSourceTest {
     private IntelCloudPlayerSource source;
 
     @BeforeEach void start() throws IOException {
-        CloudSync.setNoticeConsole(null);
+        CloudSync.newInstallDelaySeconds = 3600; // tests drive every sync themselves
+        CloudSync.setConsole(null);
         CloudSync.resetErrorReportsForTest();
         DecisionObservers.closeAll();
         ConnectionGuard.applySettings(GuardSettings.defaults());
@@ -67,6 +68,7 @@ class IntelCloudPlayerSourceTest {
     }
 
     @AfterEach void stop() {
+        CloudSync.newInstallDelaySeconds = 1;
         PlayerIntelligence.shutdown(); PlayerIntelligence.setNotifier(null);
         source.close();
         CloudSync.stop();

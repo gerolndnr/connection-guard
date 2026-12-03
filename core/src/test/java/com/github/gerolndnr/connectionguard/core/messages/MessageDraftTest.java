@@ -11,7 +11,7 @@ class MessageDraftTest {
         ProviderConfiguration en=new ProviderConfiguration(values::get,Collections.emptyList());
         values.put("message-language","de");ProviderConfiguration de=new ProviderConfiguration(values::get,Collections.emptyList());
         assertEquals(en.cacheNamespace,de.cacheNamespace);assertEquals(en.threshold,de.threshold);assertEquals(en.settings.vpnFailure,de.settings.vpnFailure);
-        assertTrue(de.messages.getString("messages.access-denied").contains("Zugangsregeln"));
+        assertTrue(de.messages.getString("messages.access-denied").contains("Regel dieses Servers"));
     }
     @Test void localRefreshKeepsTheLoadedCustomCatalogRatherThanReplacingItWithDefaults() {
         Map<String,Object> values=new HashMap<>();values.put("provider.geo.service","Disabled");values.put("message-language","de");
@@ -42,8 +42,8 @@ class MessageDraftTest {
             try {
                 values.put("message-language","es");active.set(null,new ProviderConfiguration(values::get,Collections.emptyList()));
                 assertSame(german.messages,captured.messages());
-                assertTrue(captured.messages().getString("messages.access-denied").contains("Zugangsregeln"));
-                assertTrue(com.github.gerolndnr.connectionguard.core.ConnectionGuard.getMessages().getString("messages.access-denied").contains("Conexión"));
+                assertTrue(captured.messages().getString("messages.access-denied").contains("Regel dieses Servers"));
+                assertTrue(com.github.gerolndnr.connectionguard.core.ConnectionGuard.getMessages().getString("messages.access-denied").contains("regla de este servidor"));
             } finally { active.set(null,original);captured.close(); }
         }
     }

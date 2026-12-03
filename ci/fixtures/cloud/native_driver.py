@@ -38,7 +38,7 @@ def main():
     from backend_fixture import Backend, RUNTIMES
     from release_backend_test import Clients
     from release_native_bungee_test import Bungee, RUNTIME, RUNTIME_SHA
-    from release_velocity_test import JAVA, login
+    from release_velocity_test import JAVA, PLAYER, login
     family = 'native-bungee-smoke' if args.platform == 'bungee' else 'backend-smoke'
     work = root / '.runtime' / family / args.fixture
     assert not work.exists()
@@ -174,21 +174,21 @@ def main():
         settings['behavior']['vpn']['kick-player'] = True
         settings['behavior']['geo']['kick-player'] = False
         if args.platform == 'bungee':
-            instance = Bungee(work / 'server', artifact, addon, settings, [], {}, False)
+            instance = Bungee(work / 'server', artifact, addon, settings, [], {}, False, proxy_protocol=True)
         else:
-            instance = Backend(work / 'server', args.platform, artifact, settings, addon)
+            instance = Backend(work / 'server', args.platform, artifact, settings, addon, proxy_protocol=True)
         instance.ready()
         data_dir = work / 'server/plugins/ConnectionGuard'
         language = data_dir / 'translation/de.yml'
         language.write_text('messages:\n  vpn-block: Betreiberblock %NAME%\n')
-        instance.command('cg reload', 'Konfiguration neu geladen!')
+        instance.command('cg reload', 'config.yml und die Texte sind neu geladen.')
         config = data_dir / 'config.yml'
         local_hash, language_hash = digest(config), digest(language)
         until(lambda: request_snapshot(), 'real native Cloud sync')
         assert request_snapshot()[-1]['status']['mode'] == 'OBSERVE'
         record('real-native-cloud-claim-and-sync-in-observe')
         if args.platform != 'bungee':
-            clients = Clients(instance)
+            clients = Clients(instance, PLAYER)
 
         def admit(name):
             if clients:
@@ -198,14 +198,14 @@ def main():
                 clients.write('close ' + name)
                 clients.wait('CLIENT ' + name + ' end')
             else:
-                assert 'LOGIN_SUCCESS' in login(instance.port, name)
+                assert 'LOGIN_SUCCESS' in login(instance.port, name, PLAYER)
 
         def deny(name):
             if clients:
                 clients.write('connect ' + name)
                 text = clients.denial(name)
             else:
-                text = login(instance.port, name)
+                text = login(instance.port, name, PLAYER)
             assert 'Betreiberblock ' + name in text, text
 
         admit('CGCloudObserve')
@@ -229,7 +229,7 @@ def main():
         assert 'rule_expiry' in report['status']['capabilities']
         deadline = int(time.time() * 1000) + 20000
         temporary = {'id': 'cmd_' + 'T' * 20, 'type': 'access_rule.add', 'effect': 'ALLOW',
-            'scope': 'VPN', 'target': '127.0.0.1', 'note': 'Owned synthetic expiry', 'expires_at': deadline}
+            'scope': 'VPN', 'target': PLAYER, 'note': 'Owned synthetic expiry', 'expires_at': deadline}
         with lock:
             state['commands'] = [temporary]
         def acknowledged(command_id):
@@ -275,7 +275,7 @@ def main():
         record('remote-reset-restores-local-config-and-real-observe-login')
         instance.command('cg cloud disable', 'bleibt nach Neustarts aus')
         assert (data_dir / 'cloud/disabled').is_file()
-        instance.command('cg reload', 'Konfiguration neu geladen!')
+        instance.command('cg reload', 'config.yml und die Texte sind neu geladen.')
         count = len(request_snapshot())
         time.sleep(6)
         assert len(request_snapshot()) == count
@@ -290,7 +290,7 @@ def main():
         until(entered.is_set, 'owned deliberately hanging Cloud HTTP request', 15)
         settings['operation']['mode'] = 'ENFORCE'
         instance.write(settings)
-        instance.command('cg reload', 'Konfiguration neu geladen!')
+        instance.command('cg reload', 'config.yml und die Texte sind neu geladen.')
         started = time.monotonic()
         deny('CGCloudHanging')
         duration = round((time.monotonic() - started) * 1000)
@@ -309,7 +309,7 @@ def main():
         result['shutdown_duration_ms'] = round((time.monotonic() - started) * 1000)
         assert instance.process.returncode == 0
         assert result['shutdown_duration_ms'] < 8000
-        assert not re.search(r'Error occurred while enabling ConnectionGuard|UnsupportedOperationException|Thread failed main thread check|FIXTURE context failure|Platform task unavailable', ''.join(instance.transcript))
+        assert not re.search(r'Error occurred while enabling ConnectionGuard|UnsupportedOperationException|Thread failed main thread check|FIXTURE context failure|The server scheduler refused a task', ''.join(instance.transcript))
         result['native_exit_code'] = instance.process.returncode
         record('clean-native-shutdown-cancels-live-cloud-request')
         result['status'] = 'passed'

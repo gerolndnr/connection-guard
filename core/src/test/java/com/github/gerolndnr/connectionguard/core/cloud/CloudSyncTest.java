@@ -31,8 +31,9 @@ class CloudSyncTest {
     private volatile CountDownLatch installEntered, installRelease;
 
     @BeforeEach void start() throws IOException {
+        CloudSync.newInstallDelaySeconds = 3600; // tests drive every sync themselves
         NetworkSignals.windowMillis = 0;
-        CloudSync.setNoticeConsole(null);
+        CloudSync.setConsole(null);
         CloudSync.resetErrorReportsForTest();
         DecisionObservers.closeAll();
         ConnectionGuard.applySettings(GuardSettings.defaults());
@@ -63,15 +64,25 @@ class CloudSyncTest {
     }
 
     @AfterEach void stop() {
+        CloudSync.newInstallDelaySeconds = 1;
         NetworkSignals.windowMillis = java.util.concurrent.TimeUnit.HOURS.toMillis(6);
         CloudSync.stop();
-        CloudSync.setNoticeConsole(null);
+        CloudSync.setConsole(null);
         CloudSync.setReloadHook(null);
         server.stop(0);
         DecisionObservers.closeAll();
     }
 
     private static String repeat(char c, int n) { char[] a = new char[n]; Arrays.fill(a, c); return new String(a); }
+    /** Records what CloudSync tells the console, in order. */
+    static final class ConsoleRecorder implements CloudConsole {
+        final List<String> links = new CopyOnWriteArrayList<>();
+        final List<String> events = new CopyOnWriteArrayList<>();
+        @Override public void off(String reason) { events.add("off " + reason); }
+        @Override public void on(String host, boolean privacyNotice, boolean errorReports) { events.add("on " + host + " privacy=" + privacyNotice + " errors=" + errorReports); }
+        @Override public void link(String url) { links.add(url); events.add("link " + url); }
+        @Override public void linked(String networkName, boolean justLinked) { events.add("linked " + networkName + " just=" + justLinked); }
+    }
     private static String unclaimed() {
         return "{\"next_sync_in\":60,\"live\":false,\"claimed\":false,\"network_name\":null,\"link_code\":\"7KQM-4P2X\","
                 + "\"link_url\":\"https://app.connectionguard.net/link/7KQM-4P2X\",\"accept_events\":false,\"commands\":[]}";
@@ -119,30 +130,64 @@ class CloudSyncTest {
         assertEquals(-1, DecisionObservers.captureGeneration(), "no capture work when the cloud is off");
     }
 
-    @Test void freshInstallAnnouncesSetupAndOnlyNewLinkCodesProduceAnotherBanner() {
-        List<CloudLinkNotice> notices = new CopyOnWriteArrayList<>();
-        CloudSync.setNoticeConsole(notices::add);
+    @Test void freshInstallShowsOnlyItsPersonalLinkAndOnlyNewCodesAgain() {
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
         startSync(Collections.emptyMap());
-        assertEquals(1, notices.size());
-        assertEquals("https://app.connectionguard.net?src=console", notices.get(0).url);
-        assertTrue(CloudSync.noticeCurrent(notices.get(0)));
+        assertTrue(console.links.isEmpty(), "no bare dashboard address before the personal link exists");
+        assertFalse(CloudSync.takeJoinNotice(UUID.randomUUID(), true, false).isPresent());
         CloudSync.runOnceForTest();
-        assertEquals(2, notices.size());
-        assertFalse(CloudSync.noticeCurrent(notices.get(0)), "stale queued presentation is suppressed");
-        assertEquals("https://app.connectionguard.net/link/7KQM-4P2X?src=console", notices.get(1).url);
-        assertEquals(8, notices.get(1).consoleLines().size());
-        assertEquals(notices.get(1).consoleLines().get(0), notices.get(1).consoleLines().get(7));
+        assertEquals(1, console.links.size());
+        assertEquals("https://app.connectionguard.net/link/7KQM-4P2X?src=console", console.links.get(0));
         CloudSync.runOnceForTest();
-        assertEquals(2, notices.size());
+        assertEquals(1, console.links.size());
         syncResponse = unclaimed().replace("7KQM-4P2X", "9ABC-2DEF");
         CloudSync.runOnceForTest();
-        assertEquals(3, notices.size());
-        assertTrue(notices.get(2).url.contains("9ABC-2DEF?src=console"));
+        assertEquals(2, console.links.size());
+        assertTrue(console.links.get(1).contains("9ABC-2DEF?src=console"));
         syncResponse = linkedWithConfig("null");
         CloudSync.runOnceForTest();
-        assertEquals(3, notices.size());
-        assertFalse(CloudSync.noticeCurrent(notices.get(2)));
+        assertEquals(2, console.links.size());
+        assertFalse(CloudSync.linkUrl("console").isPresent());
+        assertTrue(console.events.get(console.events.size() - 1).endsWith("just=true"), "linking while running is announced as such");
         assertFalse(CloudSync.takeJoinNotice(UUID.randomUUID(), true, false).isPresent());
+    }
+
+    @Test void freshInstallHandsTheDisclosureToTheConsoleAndRecordsItAsShown() throws Exception {
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
+        List<String> logged = new CopyOnWriteArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord record) { logged.add(record.getMessage()); }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        Logger logger = Logger.getLogger("test"); logger.addHandler(handler);
+        try { startSync(Collections.emptyMap()); }
+        finally { logger.removeHandler(handler); }
+        assertEquals("on 127.0.0.1 privacy=true errors=true", console.events.get(0));
+        assertTrue(logged.stream().noneMatch(line -> line.startsWith("Connection Guard Cloud is on") || line.startsWith("Connection Guard error reports are on")));
+        assertTrue(Files.exists(dir.resolve("cloud/notice-v1")));
+        assertTrue(Files.exists(dir.resolve("cloud/error-reports-notice-v1")));
+        CloudSync.stop(); startSync(Collections.emptyMap());
+        assertEquals("on 127.0.0.1 privacy=false errors=true", console.events.get(console.events.size() - 1));
+    }
+
+    @Test void newInstallRegistersRightAwaySoItsLinkIsReadyAtStartup() throws Exception {
+        CloudSync.newInstallDelaySeconds = 0;
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
+        startSync(Collections.emptyMap());
+        for (int i = 0; i < 300 && console.links.isEmpty(); i++) Thread.sleep(10);
+        assertEquals(1, installs);
+        assertEquals(1, console.links.size());
+    }
+
+    @Test void switchedOffCloudTellsTheConsoleWhy() {
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
+        startSync(Collections.singletonMap("cloud.enabled", false));
+        assertEquals(Collections.singletonList("off cloud.enabled: false"), console.events);
     }
 
     @Test void joinHintIsOncePerStaffAcrossReloadsAndCleanRestartsAndIsLocalOnly() throws Exception {
@@ -176,43 +221,46 @@ class CloudSyncTest {
 
     @Test void returningLinkedInstallWaitsForActualStateAndStaysQuiet() {
         startSync(Collections.emptyMap()); CloudSync.runOnceForTest(); CloudSync.stop();
-        List<CloudLinkNotice> notices = new CopyOnWriteArrayList<>();
-        CloudSync.setNoticeConsole(notices::add);
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
         syncResponse = linkedWithConfig("null");
         startSync(Collections.emptyMap());
         assertTrue(CloudSync.awaitingLinkState());
-        assertTrue(notices.isEmpty());
+        assertTrue(console.links.isEmpty());
         assertFalse(CloudSync.takeJoinNotice(UUID.randomUUID(), true, false).isPresent());
         CloudSync.runOnceForTest();
         assertTrue(CloudSync.isLinked());
         assertFalse(CloudSync.awaitingLinkState());
-        assertTrue(notices.isEmpty());
+        assertTrue(console.links.isEmpty());
+        assertTrue(console.events.get(console.events.size() - 1).endsWith("just=false"), "found linked at start, not just linked");
         assertFalse(CloudSync.takeJoinNotice(UUID.randomUUID(), true, false).isPresent());
     }
 
     @Test void returningUnlinkedInstallAnnouncesConfirmedLinkOnceOnRestart() {
         startSync(Collections.emptyMap()); CloudSync.runOnceForTest(); CloudSync.stop();
-        List<CloudLinkNotice> notices = new CopyOnWriteArrayList<>();
-        CloudSync.setNoticeConsole(notices::add);
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
         startSync(Collections.emptyMap());
-        assertTrue(notices.isEmpty());
+        assertTrue(console.links.isEmpty());
         CloudSync.runOnceForTest(); CloudSync.runOnceForTest();
-        assertEquals(1, notices.size());
-        assertTrue(notices.get(0).url.endsWith("?src=console"));
+        assertEquals(1, console.links.size());
+        assertTrue(console.links.get(0).endsWith("?src=console"));
     }
 
     @Test void disabledCloudDoesNotAnnounceOrConsumeStaffHint() throws Exception {
-        List<CloudLinkNotice> notices = new CopyOnWriteArrayList<>();
-        CloudSync.setNoticeConsole(notices::add);
+        ConsoleRecorder console = new ConsoleRecorder();
+        CloudSync.setConsole(console);
         UUID staff = UUID.randomUUID();
         startSync(Collections.singletonMap("cloud.enabled", false));
         assertFalse(CloudSync.takeJoinNotice(staff, true, false).isPresent());
-        assertTrue(notices.isEmpty());
+        assertTrue(console.links.isEmpty());
         startSync(Collections.emptyMap());
+        assertFalse(CloudSync.takeJoinNotice(staff, true, false).isPresent(), "no staff hint before the personal link exists");
+        CloudSync.runOnceForTest();
         assertTrue(CloudSync.takeJoinNotice(staff, true, false).isPresent());
-        CloudLinkNotice pending = notices.get(0);
+        assertEquals(1, console.links.size());
         CloudSync.setDisabledByCommand(true);
-        assertFalse(CloudSync.noticeCurrent(pending));
+        assertFalse(CloudSync.linkUrl("console").isPresent());
         assertFalse(CloudSync.takeJoinNotice(UUID.randomUUID(), true, false).isPresent());
     }
 
@@ -221,11 +269,11 @@ class CloudSyncTest {
         Files.write(dir.resolve("cloud/staff-dashboard-notices-v1.json"), "invalid".getBytes(StandardCharsets.UTF_8));
         startSync(Collections.emptyMap());
         assertTrue(CloudSync.isRunning());
+        CloudSync.runOnceForTest();
+        assertEquals(1, installs);
         UUID staff = UUID.randomUUID();
         assertTrue(CloudSync.takeJoinNotice(staff, true, false).isPresent());
         assertFalse(CloudSync.takeJoinNotice(staff, true, false).isPresent());
-        CloudSync.runOnceForTest();
-        assertEquals(1, installs);
     }
 
     @Test void existingInstallGetsOneErrorReportingNoticeAcrossReloadsAndRestarts() throws Exception {
@@ -464,7 +512,7 @@ class CloudSyncTest {
         JsonObject body = syncs.poll(5, TimeUnit.SECONDS);
         JsonObject expected = new Gson().fromJson(fixture("sync-request.json"), JsonObject.class);
         assertEquals(expected.keySet(), body.keySet());
-        JsonArray capabilities = new JsonArray(); capabilities.add("rule_expiry"); capabilities.add("sync_command");
+        JsonArray capabilities = new JsonArray(); capabilities.add("rule_expiry"); capabilities.add("sync_command"); capabilities.add("update_command");
         expected.getAsJsonObject("status").add("capabilities", capabilities);
         assertEquals(expected.getAsJsonObject("status").keySet(), body.getAsJsonObject("status").keySet());
         assertEquals(capabilities, body.getAsJsonObject("status").get("capabilities"));

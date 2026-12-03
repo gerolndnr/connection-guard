@@ -16,7 +16,10 @@ import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.proxy.Player;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import com.github.gerolndnr.connectionguard.core.notice.ChatLine;
+import com.github.gerolndnr.connectionguard.core.notice.LoginNotices;
+import com.github.gerolndnr.connectionguard.core.notice.RecentDecision;
+import com.github.gerolndnr.connectionguard.velocity.VelocityChat;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -42,10 +45,8 @@ public class ConnectionGuardVelocityListener {
                 // Reported, unauthenticated name for notifications only; the UUID stays untrusted here.
                 decision.playerName(event.getUsername());
                 decision.manual(vpn, geo);
-                if (!decision.observe()) {
-                    event.setResult(PreLoginEvent.PreLoginComponentResult.denied(Component.text(decision.messages().getString("messages.access-denied"))));
-                    decision.denied(DecisionObservation.Reason.ACCESS_RULE);
-                }
+                if (!decision.observe())
+                    event.setResult(PreLoginEvent.PreLoginComponentResult.denied(VelocityChat.text(decision.refuse(DecisionObservation.Reason.ACCESS_RULE))));
             }
         }
     }
@@ -82,7 +83,7 @@ public class ConnectionGuardVelocityListener {
             decision.manual(vpnAccess, geoAccess);
             if (!decision.observe() && ((vpnAccess.isPresent() && vpnAccess.get().getEffect() == AccessRule.Effect.DENY)
                     || (geoAccess.isPresent() && geoAccess.get().getEffect() == AccessRule.Effect.DENY))) {
-                deny.accept(Component.text(decision.messages().getString("messages.access-denied"))); decision.denied(DecisionObservation.Reason.ACCESS_RULE); decision.close(); return CompletableFuture.completedFuture(null);
+                deny.accept(VelocityChat.text(decision.refuse(DecisionObservation.Reason.ACCESS_RULE))); decision.close(); return CompletableFuture.completedFuture(null);
             }
             LoginChecks.Permission vpnPermission = (vpnAccess.isPresent() && vpnAccess.get().getEffect() != AccessRule.Effect.DENY) || Exemptions.matches(ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getStringList("behavior.vpn.exemptions"), ipAddress, uuid, trusted)
                     ? LoginChecks.Permission.known(true) : trusted && ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.vpn.use-permission-exemption")
@@ -94,7 +95,7 @@ public class ConnectionGuardVelocityListener {
                     vpnPermission, geoPermission, new com.github.gerolndnr.connectionguard.api.v1.AdmissionRequest(ipAddress, identity.isVerified() ? uuid : null, identity.observationTrust(), DecisionObservation.Platform.VELOCITY, decision.startedNanos() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(decision.settings().lookup.deadlineMillis))).thenAccept(checks -> {
                 if (identity.requiresCurrentProof() && !identity.isCurrent()) {
                     decision.identityUnavailable();
-                    if (!decision.observe()) { deny.accept(Component.text(decision.messages().getString("messages.identity-unavailable"))); decision.denied(DecisionObservation.Reason.IDENTITY_UNAVAILABLE); }
+                    if (!decision.observe()) deny.accept(VelocityChat.text(decision.refuse(DecisionObservation.Reason.IDENTITY_UNAVAILABLE)));
                     return;
                 }
 
@@ -102,16 +103,13 @@ public class ConnectionGuardVelocityListener {
                 decision.admission(external.observations);
                 if (external.isDenied()) decision.flag(DecisionObservation.Flag.EXTERNAL_POLICY);
                 if (external.shouldRefuse(decision.observe())) {
-                    String message = external.isDenied() ? decision.messages().getString("messages.external-denied") : decision.messages().getString("messages.external-unavailable");
-                    deny.accept(Component.text(message));
-                    decision.denied(external.refusalReason()); return;
+                    deny.accept(VelocityChat.text(decision.refuse(external.refusalReason()))); return;
                 }
                 if (checks.isCancelled()) { decision.error(); return; }
             if (!checks.isAdmitted()) {
                     decision.overload(checks.vpnExempt());
                     if (checks.shouldDenyAdmission()) {
-                        deny.accept(Component.text(decision.messages().getString("messages.busy")));
-                        decision.denied(DecisionObservation.Reason.OVERLOAD);
+                        deny.accept(VelocityChat.text(decision.refuse(DecisionObservation.Reason.OVERLOAD)));
                     }
                     return;
                 }
@@ -123,21 +121,13 @@ public class ConnectionGuardVelocityListener {
                 decision.facts(vpnResult, currentGeo, checks.vpnExempt(), checks.geoExempt(), asOf);
                 decision.policy(policy.vpnRule, policy.geoRule);
                 if (policy.earlyDenial != null) {
-                    String key = policy.earlyDenial == DecisionObservation.Reason.ACCESS_RULE ? "messages.access-denied" : "messages.lookup-unavailable";
-                    deny.accept(Component.text(decision.messages().getString(key)));
-                    decision.denied(policy.earlyDenial); return;
+                    deny.accept(VelocityChat.text(decision.refuse(policy.earlyDenial))); return;
                 }
                 if (policy.vpnFlag) {
                     decision.flag(DecisionObservation.Flag.VPN);
-                    // Check if staff should be notified
-                    if (ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.vpn.notify-staff")) {
-                        Component notifyMessage = LegacyComponentSerializer.legacyAmpersand().deserialize(
-                                decision.messages().getString("messages.vpn-notify")
-                                        .replace("%IP%", vpnResult.getIpAddress())
-                                        .replace("%NAME%", playerUsername)
-                        );
-                        broadcastMessage(notifyMessage, "connectionguard.notify.vpn");
-                    }
+                    boolean notify = ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.vpn.notify-staff");
+                    RecentDecision flagged = decision.flagged(DecisionObservation.Reason.VPN_FLAG, policy.denial == DecisionObservation.Reason.VPN_FLAG, notify);
+                    if (notify) LoginNotices.staff(decision.messages(), flagged).ifPresent(line -> broadcastMessage(line, "connectionguard.notify.vpn"));
 
                     // Check if command should be executed on flag
                     if (!decision.observe() && ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.vpn.execute-command.enabled")) {
@@ -152,13 +142,7 @@ public class ConnectionGuardVelocityListener {
 
                     // Check if player should be kicked
                     if (policy.denial == DecisionObservation.Reason.VPN_FLAG) {
-                        Component kickMessage = LegacyComponentSerializer.legacyAmpersand().deserialize(
-                                decision.messages().getString("messages.vpn-block") + "\n" + decision.messages().getString("messages.vpn-allow-hint")
-                                        .replace("%IP%", vpnResult.getIpAddress())
-                                        .replace("%NAME%", playerUsername)
-                        );
-
-                        deny.accept(kickMessage); decision.denied(DecisionObservation.Reason.VPN_FLAG);
+                        deny.accept(VelocityChat.text(decision.refuse(DecisionObservation.Reason.VPN_FLAG)));
                         return;
                     }
                 }
@@ -170,18 +154,9 @@ public class ConnectionGuardVelocityListener {
 
                     if (isGeoFlagged) {
                         decision.flag(DecisionObservation.Flag.GEO);
-                        // Check if staff should be notified
-                        if (ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.geo.notify-staff")) {
-                            Component notifyMessage = LegacyComponentSerializer.legacyAmpersand().deserialize(
-                                    decision.messages().getString("messages.geo-notify")
-                                            .replace("%IP%", geoResult.getIpAddress())
-                                            .replace("%COUNTRY%", geoResult.getCountryName())
-                                            .replace("%CITY%", geoResult.getCityName())
-                                            .replace("%ISP%", geoResult.getIspName())
-                                            .replace("%NAME%", playerUsername)
-                            );
-                            broadcastMessage(notifyMessage, "connectionguard.notify.geo");
-                        }
+                        boolean notify = ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.geo.notify-staff");
+                        RecentDecision flagged = decision.flagged(DecisionObservation.Reason.GEO_FLAG, policy.denial == DecisionObservation.Reason.GEO_FLAG, notify);
+                        if (notify) LoginNotices.staff(decision.messages(), flagged).ifPresent(line -> broadcastMessage(line, "connectionguard.notify.geo"));
 
                         // Check if command should be executed on flag
                         if (!decision.observe() && ConnectionGuardVelocityPlugin.getInstance().getCgVelocityConfig().getConfig().getBoolean("behavior.geo.execute-command.enabled")) {
@@ -197,16 +172,7 @@ public class ConnectionGuardVelocityListener {
 
                         // Check if player should be kicked
                         if (policy.denial == DecisionObservation.Reason.GEO_FLAG) {
-                            Component kickMessage = LegacyComponentSerializer.legacyAmpersand().deserialize(
-                                    decision.messages().getString("messages.geo-block")
-                                            .replace("%IP%", geoResult.getIpAddress())
-                                            .replace("%COUNTRY%", geoResult.getCountryName())
-                                            .replace("%CITY%", geoResult.getCityName())
-                                            .replace("%ISP%", geoResult.getIspName())
-                                            .replace("%NAME%", playerUsername)
-                            );
-
-                            deny.accept(kickMessage); decision.denied(DecisionObservation.Reason.GEO_FLAG);
+                            deny.accept(VelocityChat.text(decision.refuse(DecisionObservation.Reason.GEO_FLAG)));
                             return;
                         }
                     }
@@ -219,7 +185,9 @@ public class ConnectionGuardVelocityListener {
         }
     }
 
-    private void broadcastMessage(Component message, String permission) {
+    /** Staff only; the console has its own line from the decision. */
+    private void broadcastMessage(ChatLine line, String permission) {
+        Component message = VelocityChat.render(line);
         for (Player player : ConnectionGuardVelocityPlugin.getInstance().getProxyServer().getAllPlayers()) {
             if (player.hasPermission(permission)) {
                 player.sendMessage(message);

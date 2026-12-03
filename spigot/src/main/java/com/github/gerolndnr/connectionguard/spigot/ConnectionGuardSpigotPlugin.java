@@ -66,6 +66,8 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
         // 2. Download libraries used for vpn and geo checks
         BukkitLibraryManager libraryManager = new BukkitLibraryManager(this);
+        // A one-time download of a database driver is no news; failures are still logged.
+        libraryManager.setLogLevel(net.byteflux.libby.logging.LogLevel.WARN);
 
 
         libraryManager.addMavenCentral();
@@ -122,21 +124,26 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
         ConnectionGuard.applyProviders(draft);
         ConnectionGuard.initializeCache();
         ConnectionGuard.initializeRules(getDataFolder().toPath());
-        com.github.gerolndnr.connectionguard.core.config.OperationModeNotice.show(getDataFolder().toPath(), existingInstallation, draft.settings.observe, ConnectionGuard.getLogger());
-        com.github.gerolndnr.connectionguard.core.config.KeylessProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
-        com.github.gerolndnr.connectionguard.core.config.IntelProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
         ConnectionGuard.startTorRefresh();
         ConnectionGuard.startCoverageReporting();
         // Optional dashboard link: background only, never on the login path.
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setReloadHook(this::reloadAllConfigs);
-        com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setNoticeConsole(notice -> platformTasks.global(() -> {
-            if (!com.github.gerolndnr.connectionguard.core.cloud.CloudSync.noticeCurrent(notice)) return;
-            java.util.List<String> lines = notice.consoleLines();
-            for (int i = 0; i < lines.size(); i++) {
-                String color = i == 1 ? "\u00a7b\u00a7l" : i == 3 ? "\u00a7a\u00a7l" : i == 4 ? "\u00a7a\u00a7n" : "\u00a77";
-                org.bukkit.Bukkit.getConsoleSender().sendMessage(color + lines.get(i) + "\u00a7r");
-            }
-        }));
+        // Update notices: the signed release list, fetched over connections the server already makes; nothing installs on its own.
+        // Paper, Folia and Spigot load plugins/update/ at start, under the running JAR's file name.
+        com.github.gerolndnr.connectionguard.core.update.Updates.start(new com.github.gerolndnr.connectionguard.core.update.Updates.Platform(
+                getDataFolder().toPath(), path -> getConfig().get(path, null),
+                com.github.gerolndnr.connectionguard.core.update.UpdateInstaller.updateFolder(getServer().getUpdateFolderFile().toPath(), getFile().toPath()),
+                getDescription().getVersion(), com.github.gerolndnr.connectionguard.core.update.Updates.Role.SERVER, ConnectionGuard.getLogger()));
+        // The console's first impression: one block on a new installation, one status line afterwards.
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.begin(
+                com.github.gerolndnr.connectionguard.core.startup.StartupConsole.Facts.of(getDescription().getVersion(), !existingInstallation, draft),
+                ConnectionGuard.getMessages(), lines -> platformTasks.global(() -> {
+                    for (com.github.gerolndnr.connectionguard.core.startup.ConsoleLine line : lines) org.bukkit.Bukkit.getConsoleSender().sendMessage(line.legacy());
+                }));
+        // After the console began: these upgrade notes print once under its status line.
+        com.github.gerolndnr.connectionguard.core.config.OperationModeNotice.show(getDataFolder().toPath(), existingInstallation, draft.settings.observe, ConnectionGuard.getLogger());
+        com.github.gerolndnr.connectionguard.core.config.KeylessProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
+        com.github.gerolndnr.connectionguard.core.config.IntelProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.start(getDataFolder().toPath(), path -> getConfig().get(path, null), com.github.gerolndnr.connectionguard.api.v1.DecisionObservation.Platform.BUKKIT,
                 getServer().getName() + " " + getServer().getVersion(), getDescription().getVersion(), getLogger());
 
@@ -144,6 +151,7 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
         // 6. Register bukkit listener
         getServer().getPluginManager().registerEvents(new AsyncPlayerPreLoginListener(), this);
         getServer().getPluginManager().registerEvents(new com.github.gerolndnr.connectionguard.spigot.listener.CloudDashboardNoticeListener(), this);
+        getServer().getPluginManager().registerEvents(new com.github.gerolndnr.connectionguard.spigot.listener.UpdateNoticeListener(), this);
         com.github.gerolndnr.connectionguard.spigot.listener.PlayerIntelligenceListener.install(platformTasks);
         getServer().getPluginManager().registerEvents(new com.github.gerolndnr.connectionguard.spigot.listener.PlayerIntelligenceListener(), this);
         com.github.gerolndnr.connectionguard.spigot.listener.BanPluginListeners.install(this, getLogger());
@@ -154,16 +162,20 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
 
         metrics = new PlatformMetrics(this, platformTasks, 22911);
+        // Runs on the first tick, after the server's own "Done": the block is the last thing an operator sees.
+        platformTasks.global(com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready);
     }
 
     @Override
     public void onDisable() {
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.shutdown();
         if (metrics != null) metrics.close();
         if (platformTasks != null) platformTasks.close();
         com.github.gerolndnr.connectionguard.spigot.listener.BanPluginListeners.uninstall();
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();
+        com.github.gerolndnr.connectionguard.core.update.Updates.shutdown();
     }
 
     public YamlConfiguration getLanguageConfig() {
@@ -185,7 +197,9 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
             ProviderConfiguration draft = new ProviderConfiguration(path -> next.get(path, null), new ArrayList<>(next.getConfigurationSection("provider.vpn").getKeys(false)), getDataFolder().toPath(), selectedMessages.messages);
             synchronized (com.github.gerolndnr.connectionguard.core.ConnectionGuard.class) {
                 com.github.gerolndnr.connectionguard.core.cloud.CloudSync.validateReloadActivation();
+                com.github.gerolndnr.connectionguard.core.update.Updates.validate(path -> next.get(path, null));
                 ConnectionGuard.applyProviders(draft);
+                com.github.gerolndnr.connectionguard.core.update.Updates.reload(path -> next.get(path, null));
                 activeConfig = next;
                 languageFile = selectedMessages.file.toFile();
                 languageConfig = selectedMessages.document;

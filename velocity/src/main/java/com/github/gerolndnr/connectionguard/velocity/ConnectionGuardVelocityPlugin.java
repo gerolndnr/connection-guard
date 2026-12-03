@@ -124,9 +124,6 @@ public class ConnectionGuardVelocityPlugin {
         ConnectionGuard.applyProviders(draft);
         ConnectionGuard.initializeCache();
         ConnectionGuard.initializeRules(dataDirectory);
-        com.github.gerolndnr.connectionguard.core.config.OperationModeNotice.show(dataDirectory, existingInstallation, draft.settings.observe, ConnectionGuard.getLogger());
-        com.github.gerolndnr.connectionguard.core.config.KeylessProviderNotice.show(dataDirectory, existingInstallation, ConnectionGuard.getLogger());
-        com.github.gerolndnr.connectionguard.core.config.IntelProviderNotice.show(dataDirectory, existingInstallation, ConnectionGuard.getLogger());
         ConnectionGuard.startTorRefresh();
         ConnectionGuard.startCoverageReporting();
         // Optional dashboard link: background only, never on the login path.
@@ -136,17 +133,23 @@ public class ConnectionGuardVelocityPlugin {
         });
         String pluginVersion = proxyServer.getPluginManager().fromInstance(this)
                 .flatMap(container -> container.getDescription().getVersion()).orElse("unknown");
-        com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setNoticeConsole(notice -> {
-            if (!com.github.gerolndnr.connectionguard.core.cloud.CloudSync.noticeCurrent(notice)) return;
-            java.util.List<String> lines = notice.consoleLines();
-            for (int i = 0; i < lines.size(); i++) {
-                net.kyori.adventure.text.Component line = net.kyori.adventure.text.Component.text(lines.get(i),
-                        i == 1 ? net.kyori.adventure.text.format.NamedTextColor.AQUA : i == 3 || i == 4 ? net.kyori.adventure.text.format.NamedTextColor.GREEN : net.kyori.adventure.text.format.NamedTextColor.GRAY);
-                if (i == 1 || i == 3) line = line.decorate(net.kyori.adventure.text.format.TextDecoration.BOLD);
-                if (i == 4) line = line.decorate(net.kyori.adventure.text.format.TextDecoration.UNDERLINED);
-                proxyServer.getConsoleCommandSource().sendMessage(line);
-            }
-        });
+        // Update notices: the signed release list, fetched over connections the proxy already makes; nothing installs on its own.
+        com.github.gerolndnr.connectionguard.core.update.Updates.start(new com.github.gerolndnr.connectionguard.core.update.Updates.Platform(
+                dataDirectory, path -> getCgVelocityConfig().getConfig().get(path),
+                com.github.gerolndnr.connectionguard.core.update.UpdateInstaller.shutdownSwap(proxyServer.getPluginManager().fromInstance(this)
+                        .flatMap(container -> container.getDescription().getSource()).orElse(null)),
+                pluginVersion, com.github.gerolndnr.connectionguard.core.update.Updates.Role.PROXY, ConnectionGuard.getLogger()));
+        // The console's first impression: one block on a new installation, one status line afterwards.
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.begin(
+                com.github.gerolndnr.connectionguard.core.startup.StartupConsole.Facts.of(pluginVersion, !existingInstallation, draft),
+                ConnectionGuard.getMessages(), lines -> {
+                    for (com.github.gerolndnr.connectionguard.core.startup.ConsoleLine line : lines)
+                        proxyServer.getConsoleCommandSource().sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(line.legacy()));
+                });
+        // After the console began: these upgrade notes print once under its status line.
+        com.github.gerolndnr.connectionguard.core.config.OperationModeNotice.show(dataDirectory, existingInstallation, draft.settings.observe, ConnectionGuard.getLogger());
+        com.github.gerolndnr.connectionguard.core.config.KeylessProviderNotice.show(dataDirectory, existingInstallation, ConnectionGuard.getLogger());
+        com.github.gerolndnr.connectionguard.core.config.IntelProviderNotice.show(dataDirectory, existingInstallation, ConnectionGuard.getLogger());
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.start(dataDirectory, path -> getCgVelocityConfig().getConfig().get(path), com.github.gerolndnr.connectionguard.api.v1.DecisionObservation.Platform.VELOCITY,
                 proxyServer.getVersion().getName() + " " + proxyServer.getVersion().getVersion(), pluginVersion, ConnectionGuard.getLogger());
 
@@ -154,6 +157,7 @@ public class ConnectionGuardVelocityPlugin {
         // 7. Register velocity listener and commands
         proxyServer.getEventManager().register(this, new ConnectionGuardVelocityListener());
         proxyServer.getEventManager().register(this, new com.github.gerolndnr.connectionguard.velocity.listener.CloudDashboardNoticeListener());
+        proxyServer.getEventManager().register(this, new com.github.gerolndnr.connectionguard.velocity.listener.UpdateNoticeListener());
         // Observe-only connection probe. Switched on in the config it always runs, optionally with a local journal; otherwise
         // it runs only while this server contributes to Connection Guard Intel (linked, cloud.contribute-signals) and then
         // sends counts with the network signals. Unlinked servers (and the benchmark) pay nothing for it.
@@ -191,6 +195,9 @@ public class ConnectionGuardVelocityPlugin {
             com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(unavailable, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.OTHER);
             logger.warn("bStats initialization failed; connection checks remain active.");
         }
+        // After the proxy's own "Done": the block is the last thing an operator sees.
+        proxyServer.getScheduler().buildTask(this, com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready)
+                .delay(1, java.util.concurrent.TimeUnit.SECONDS).schedule();
     }
 
     /** Optional drivers serialize on their own lock, never on a login/config monitor. */
@@ -198,12 +205,15 @@ public class ConnectionGuardVelocityPlugin {
         if(libraryManager==null){
             libraryManager=new VelocityLibraryManager<>(logger,dataDirectory,proxyServer.getPluginManager(),this);
             libraryManager.addMavenCentral();
+            // A one-time download of a database driver is no news; failures are still logged.
+            libraryManager.setLogLevel(net.byteflux.libby.logging.LogLevel.WARN);
         }
         libraryManager.loadLibrary(library);
     }
 
     @Subscribe
     public void onProxyShutdown(com.velocitypowered.api.event.proxy.ProxyShutdownEvent event) {
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.shutdown();
         if (metrics != null) {
             try { metrics.shutdown(); }
             catch (RuntimeException | LinkageError unavailable) {
@@ -215,6 +225,8 @@ public class ConnectionGuardVelocityPlugin {
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();
+        // Last: a prepared update replaces this JAR only after everything else has stopped.
+        com.github.gerolndnr.connectionguard.core.update.Updates.shutdown();
     }
 
     public Logger getLogger() {

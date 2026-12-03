@@ -97,7 +97,7 @@ cache TTL still applies; an addon must not claim that missing provenance establi
 accuracy. Source IDs are stable `extension.<id>` labels without positional suffixes and
 can be referenced by source-specific risk/confidence rules.
 
-`/cg providers` and `/cg doctor` show selected registration state, declared version/fingerprint
+`/cg providers` and `/cg doctor full` show selected registration state, declared version/fingerprint
 and voting role without callback internals. Successful quiescent draft activation removes
 health entries for unselected sources, bounding histories across changing IDs while retaining
 budgets/counters of still-selected sources. Cache connection changes still require restart.

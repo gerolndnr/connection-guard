@@ -198,9 +198,12 @@ class ConnectionGuardVpnTest {
         providers(ip -> failed(new IllegalStateException(
                 "https://example.invalid/" + IP + "?key=fake-sensitive-key")));
 
+        // One failure is no outage; once the source is paused there is one line, and later failures stay quiet.
         assertFalse(query().isVpn());
+        assertEquals(0, warnings.size());
+        for (int i = 0; i < 6; i++) assertFalse(query().isVpn());
         assertEquals(1, warnings.size());
-        assertTrue(warnings.get(0).contains("unavailable"));
+        assertTrue(warnings.get(0).contains("stopped answering"));
         assertFalse(warnings.get(0).contains(IP));
         assertFalse(warnings.get(0).contains("fake-sensitive-key"));
         assertFalse(warnings.get(0).contains("https://"));

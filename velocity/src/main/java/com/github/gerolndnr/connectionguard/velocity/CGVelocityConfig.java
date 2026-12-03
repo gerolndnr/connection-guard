@@ -66,7 +66,9 @@ public class CGVelocityConfig {
                     next::get, next.getSection("provider.vpn").getKeys().stream().map(Object::toString).collect(java.util.stream.Collectors.toList()), dataDirectory, selectedMessages.messages);
             synchronized (com.github.gerolndnr.connectionguard.core.ConnectionGuard.class) {
                 com.github.gerolndnr.connectionguard.core.cloud.CloudSync.validateReloadActivation();
+                com.github.gerolndnr.connectionguard.core.update.Updates.validate(next::get);
                 com.github.gerolndnr.connectionguard.core.ConnectionGuard.applyProviders(draft);
+                com.github.gerolndnr.connectionguard.core.update.Updates.reload(next::get);
                 config = next;
                 languageFile = selectedMessages.file.toFile();
                 languageConfig = selectedMessages.document;

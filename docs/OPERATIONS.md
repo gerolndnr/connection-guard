@@ -39,14 +39,14 @@ Commands and permissions:
 
 - Development 0.6.1: `/cg profile list|show <local-only|budgeted-api|observe> [daily-limit]` — read-only overlays, `connectionguard.command.profile`; [profile choices](LOOKUP_PROFILES.md). Optional shared `lookup.api-daily-budget` and explicit `lookup.api-policy` preserve existing mode/source choices by default. Doctor/providers report the conservative UTC reservation cap and its use.
 
-- `/cg doctor` — configuration/mode/limits/cache selection/forwarding warnings, no external request; `connectionguard.command.doctor`.
+- `/cg doctor` — the verdict first ("Everything is set up" or the numbered problems, each with its next step), then mode, detection, country rule, cache, rules and dashboard in one line each; no external request. `/cg doctor full` lists every raw value (counters, limits, circuit state, forwarding warnings) for support; `connectionguard.command.doctor`.
 - `/cg policy test [cases-name] [candidate-name]` — [offline synthetic or saved local replay](POLICY_REPLAY.md), no provider calls or player actions; `connectionguard.command.policy`.
 - `/cg policy capture start [5m|15m|1h] [facts|identities]|status|stop|discard|clear` — explicitly enabled, bounded local observation capture; write operations require `connectionguard.command.policy.capture`.
-- `/cg providers` — sanitized health, attempts and local budgets; `connectionguard.command.providers`.
+- `/cg providers` — one row per source: working, paused or unused, the reason, today's use and the data age of local lists; `connectionguard.command.providers`.
 - `/cg local status|prepare|reload|import|update` — optional attributed local data, freshness and atomic activation;
   `connectionguard.command.local`. See [local data setup and limits](LOCAL_DATA.md).
-- `/cg stats` — current workers/queue/inflight/shared/rejected counters; `connectionguard.command.stats`.
-- `/cg explain <IPv4/IPv6>` — active VPN votes/status/cache age and geo status, may consume API quota; `connectionguard.command.explain`.
+- `/cg stats` — refusals of the last 24 hours by reason, would-refuse and let-in counts, distinct players, then logins checked and API use since start; `connectionguard.command.stats`. Lookup worker counters are in `/cg doctor full`.
+- `/cg explain <player|IP|code>` — the verdict first, then what each source found, the country and the deciding rule. A code from a kick screen also shows the decision then (codes are kept 24 hours in `recent-decisions.json`). `/cg explain <target> full` lists the raw votes and rule traces. May consume API quota; `connectionguard.command.explain` (`/cg info` is the older name).
 - `/cg player <player|UUID>|status` — [Player Intelligence](PLAYER_INTELLIGENCE.md) report or counters, from Intel Cloud for linked servers; informs only; `connectionguard.command.player`.
 
 `doctor` does not prove network access without a real lookup. Check the observed client IP against a controlled test client; an apparently public IP alone cannot prove forwarding configuration.

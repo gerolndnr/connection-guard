@@ -30,7 +30,7 @@ public final class NativeWebhookFixture {
     @Inject public NativeWebhookFixture(ProxyServer proxy){this.proxy=proxy;}
     @Subscribe public void initialize(ProxyInitializeEvent event) {
         provider=ConnectionGuardApi.registerProvider(new ProviderDescriptor("webhook-fixture","1","1".repeat(64),true),ip->{
-            if(!ip.equals("127.0.0.1"))throw new IllegalArgumentException("Only synthetic loopback players.");
+            if(!ip.equals("192.0.2.44"))throw new IllegalArgumentException("Only the synthetic documentation-range player.");
             calls.incrementAndGet();String selected=mode;
             if(selected.equals("unknown"))return CompletableFuture.completedFuture(DetectionObservation.unknown(DetectionObservation.Reason.NO_EVIDENCE));
             boolean positive=selected.equals("positive");

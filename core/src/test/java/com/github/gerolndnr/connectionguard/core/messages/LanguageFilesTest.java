@@ -20,8 +20,8 @@ class LanguageFilesTest {
         for(String code:Arrays.asList("en","de","es","DE")) {
             LanguageFiles.Loaded<String> loaded=LanguageFiles.load(directory,code,parser());
             assertEquals(directory.resolve("translation/"+code+".yml"),loaded.file);assertEquals(code,loaded.messages.language());
-            if(code.equalsIgnoreCase("de"))assertTrue(loaded.document.contains("Zugangsregeln"));
-            if(code.equals("es"))assertTrue(loaded.document.contains("Conexión"));
+            if(code.equalsIgnoreCase("de"))assertTrue(loaded.document.contains("Regel dieses Servers"));
+            if(code.equals("es"))assertTrue(loaded.document.contains("regla de este servidor"));
             assertTrue(loaded.document.length()<65536);
         }
     }
@@ -38,8 +38,70 @@ class LanguageFilesTest {
     }
     @Test void unknownSelectionCreatesAnExplicitEnglishTemplateWithoutClaimingTranslation() {
         LanguageFiles.Loaded<String> loaded=LanguageFiles.load(directory,"my-community",parser());
-        assertTrue(loaded.document.contains("Connection denied by server access policy."));
+        assertTrue(loaded.document.contains("A rule of this server blocks your connection."));
         assertEquals("my-community",loaded.messages.language());
+    }
+    /** Reads nested YAML keys the way the platform parsers do. */
+    private static LanguageFiles.Parser<Map<String,Object>> yaml() {
+        return new LanguageFiles.Parser<Map<String,Object>>() {
+            public Map<String,Object> parse(Path file)throws Exception {
+                Object root=new org.yaml.snakeyaml.Yaml().load(new String(Files.readAllBytes(file),StandardCharsets.UTF_8));
+                @SuppressWarnings("unchecked") Map<String,Object> map=root instanceof Map?(Map<String,Object>)root:new HashMap<>(); return map;
+            }
+            public Object value(Map<String,Object> document,String key) {
+                Object at=document;
+                for(String part:key.split("\\.")) { if(!(at instanceof Map))return null; at=((Map<?,?>)at).get(part); }
+                return at instanceof Map?null:at;
+            }
+        };
+    }
+    private static final String OLD_VPN="&7It looks like you are using a &eVPN&7. Please &edisable&7 it!";
+    private static String bundled(String language)throws Exception {
+        return new String(Files.readAllBytes(Paths.get("src/main/resources/translation/"+language+".yml")),StandardCharsets.UTF_8);
+    }
+    @Test void anUntouchedFileOfAnEarlierReleaseBecomesTheCurrentFileWithoutBackup()throws Exception {
+        Path folder=Files.createDirectories(directory.resolve("translation"));Path file=folder.resolve("en.yml");
+        Files.write(file,("messages:\n  vpn-block: \""+OLD_VPN+"\"\n  access-denied: Connection denied by server access policy.\n").getBytes(StandardCharsets.UTF_8));
+        LanguageFiles.Loaded<Map<String,Object>> loaded=LanguageFiles.load(directory,"en",yaml());
+        assertEquals(MessageCatalog.defaults("en").getString("messages.vpn-block"),loaded.messages.getString("messages.vpn-block"));
+        assertEquals(bundled("en"),new String(Files.readAllBytes(file),StandardCharsets.UTF_8));
+        assertFalse(Files.exists(folder.resolve("en.yml.bak")));
+    }
+    @Test void ownTextsSurviveTheUpgradeAndTheOldFileStaysAsBackup()throws Exception {
+        Path folder=Files.createDirectories(directory.resolve("translation"));Path file=folder.resolve("en.yml");
+        String old="messages:\n  vpn-block: \""+OLD_VPN+"\"\n  geo-block: \"&cNo joins from %COUNTRY%, \\\"sorry\\\"\\nAsk on Discord.\"\n";
+        Files.write(file,old.getBytes(StandardCharsets.UTF_8));
+        LanguageFiles.Loaded<Map<String,Object>> loaded=LanguageFiles.load(directory,"en",yaml());
+        assertEquals("&cNo joins from %COUNTRY%, \"sorry\"\nAsk on Discord.",loaded.messages.getString("messages.geo-block"));
+        assertEquals(MessageCatalog.defaults("en").getString("messages.vpn-block"),loaded.messages.getString("messages.vpn-block"));
+        String written=new String(Files.readAllBytes(file),StandardCharsets.UTF_8);
+        assertTrue(written.contains("  geo-block: \"&cNo joins from %COUNTRY%, \\\"sorry\\\"\\nAsk on Discord.\""));
+        assertTrue(written.contains("A rule of this server blocks your connection."));
+        assertEquals(old,new String(Files.readAllBytes(folder.resolve("en.yml.bak")),StandardCharsets.UTF_8));
+        LanguageFiles.load(directory,"en",yaml());
+        assertEquals(written,new String(Files.readAllBytes(file),StandardCharsets.UTF_8),"a current file is not rewritten again");
+    }
+    @Test void anOwnTextWithoutAPlaceInTheFileKeepsTheFileButStillGetsNewDefaults()throws Exception {
+        Path folder=Files.createDirectories(directory.resolve("translation"));Path file=folder.resolve("en.yml");
+        String old="messages:\n  vpn-block: \""+OLD_VPN+"\"\nupdate:\n  status-unknown: \"Version {0}, see Discord\"\n";
+        Files.write(file,old.getBytes(StandardCharsets.UTF_8));
+        LanguageFiles.Loaded<Map<String,Object>> loaded=LanguageFiles.load(directory,"en",yaml());
+        assertEquals(old,new String(Files.readAllBytes(file),StandardCharsets.UTF_8));
+        assertEquals(MessageCatalog.defaults("en").getString("messages.vpn-block"),loaded.messages.getString("messages.vpn-block"));
+        assertEquals("Version {0}, see Discord",loaded.messages.getString("update.status-unknown"));
+    }
+    @Test void customLanguagesAreNeverRewritten()throws Exception {
+        Path folder=Files.createDirectories(directory.resolve("translation"));Path file=folder.resolve("my-community.yml");
+        String old="messages:\n  vpn-block: \""+OLD_VPN+"\"\n";Files.write(file,old.getBytes(StandardCharsets.UTF_8));
+        LanguageFiles.Loaded<Map<String,Object>> loaded=LanguageFiles.load(directory,"my-community",yaml());
+        assertEquals(old,new String(Files.readAllBytes(file),StandardCharsets.UTF_8));
+        assertEquals(MessageCatalog.defaults("en").getString("messages.vpn-block"),loaded.messages.getString("messages.vpn-block"));
+    }
+    @Test void templateQuotingRoundTripsThroughYaml() {
+        for(String value:Arrays.asList("plain","a \"quote\" and \\ backslash","line\nnext\ttab","\u2028sep","ünïcödé ✓")) {
+            Object parsed=new org.yaml.snakeyaml.Yaml().load("k: "+LanguageFiles.Template.quote(value));
+            assertEquals(value,((Map<?,?>)parsed).get("k"));
+        }
     }
     @Test void unsafeSelectionsRejectBeforeAnyFileCreationAndDoNotEchoSecrets() {
         for(Object invalid:Arrays.asList("../private-token","/absolute","en.yml","en/other","en\\other","",true,17,"en?secret","en\nsecret","en:secret",String.join("",Collections.nCopies(33,"e")))) {

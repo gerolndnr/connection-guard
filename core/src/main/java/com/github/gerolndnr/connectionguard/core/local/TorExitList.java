@@ -97,6 +97,8 @@ public final class TorExitList implements AutoCloseable {
             snapshot = next; lastRefreshFailed = false;
         } catch (Exception unavailable) { lastRefreshFailed = true; warn("Tor list refresh failed; retaining last verified local snapshot. No login-time request is made."); }
     }
+    /** Exit count, when the list was fetched (0: never) and whether the last refresh failed. */
+    public long[] status() { Snapshot current = snapshot; return new long[]{current.addresses.size(), current.fetchedAt, lastRefreshFailed ? 1 : 0}; }
     public String describe() {
         return "Tor local exits=" + snapshot.addresses.size() + " ageHours=" + Math.max(0, TimeUnit.MILLISECONDS.toHours(System.currentTimeMillis() - snapshot.fetchedAt))
                 + " stale=" + (System.currentTimeMillis() - snapshot.fetchedAt > TimeUnit.HOURS.toMillis(24)) + " refreshFailed=" + lastRefreshFailed

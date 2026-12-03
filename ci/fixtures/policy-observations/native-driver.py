@@ -3,10 +3,10 @@
 import argparse, copy, hashlib, json, os, re, socket, subprocess, sys, time, zipfile
 from pathlib import Path
 CHECKOUT = Path(__file__).resolve().parents[3]
-ROOT = CHECKOUT.parent
+ROOT = next(p for p in CHECKOUT.parents if (p / 'tools/release_velocity_test.py').is_file())
 sys.path.insert(0, str(ROOT / 'tools'))
 import yaml
-from release_velocity_test import JAVA, PROXY, PROXY_SHA, login
+from release_velocity_test import JAVA, PROXY, PROXY_SHA, PLAYER, login
 from release_redis_velocity_test import Proxy
 from release_native_bungee_test import Bungee, RUNTIME, RUNTIME_SHA
 from backend_fixture import Backend, RUNTIMES
@@ -74,14 +74,14 @@ def main():
     runtime = clients = reservation = None
     def passed(name): result['cases'].append(name)
     try:
-        if backend: runtime = Backend(work / 'server', args.platform, artifact, settings, addon=addon)
-        elif args.platform == 'bungee': runtime = Bungee(work / 'proxy', artifact, addon, settings, [], {}, False)
+        if backend: runtime = Backend(work / 'server', args.platform, artifact, settings, addon=addon, proxy_protocol=True)
+        elif args.platform == 'bungee': runtime = Bungee(work / 'proxy', artifact, addon, settings, [], {}, False, proxy_protocol=True)
         else:
             reservation = socket.socket(); reservation.bind(('127.0.0.1',0))
-            runtime = Proxy(work / 'proxy', artifact, settings, addon=addon, reserved_backend_port=reservation.getsockname()[1])
+            runtime = Proxy(work / 'proxy', artifact, settings, addon=addon, reserved_backend_port=reservation.getsockname()[1], proxy_protocol=True)
         runtime.ready()
-        runtime.command('cg reload', 'Config has been reloaded!')
-        if backend: clients = Clients(runtime)
+        runtime.command('cg reload', 'Reloaded config.yml and the messages.')
+        if backend: clients = Clients(runtime, PLAYER)
         data = runtime.directory / 'plugins' / ('connection-guard' if args.platform == 'velocity' else 'ConnectionGuard')
         policy = data / 'policy'; policy.mkdir(exist_ok=True); archive = policy / 'observations.json'
         candidate = json.loads((fixtures / 'candidate.json').read_text())
@@ -92,7 +92,7 @@ def main():
             offset = len(runtime.transcript); before = state()
             if backend:
                 clients.write('connect ' + name); assert 'VPN' in clients.denial(name)
-            else: assert 'VPN' in login(runtime.port,name)
+            else: assert 'VPN' in login(runtime.port,name,PLAYER)
             wait_until(runtime, lambda: state()['actions'] == before['actions'] + 1)
             after = state(); assert after['calls'] == before['calls'] + 1 and after['geoCalls'] == before['geoCalls']
             observed = wait_until(runtime, lambda: [line for line in runtime.transcript[offset:] if 'POLICY_OBS ' in line])
@@ -103,15 +103,15 @@ def main():
         after = denied('CGCaptureFacts'); assert not archive.exists(); passed('native_active_capture_does_not_add_requests_actions_or_observations')
         runtime.command('cg policy capture stop', 'Saved 1 local replay cases')
         content = archive.read_text(); parsed = json.loads(content)
-        assert parsed['identity_redacted'] and parsed['cases'][0]['ip'] == '192.0.2.1' and '127.0.0.1' not in content
+        assert parsed['identity_redacted'] and parsed['cases'][0]['ip'] == '192.0.2.1' and PLAYER not in content
         passed('native_stop_saves_redacted_final_evaluation_inputs')
         runtime.command('cg policy test observations candidate captured', 'Saved local observations: 1; changed outcomes: 1;')
         assert state() == after; passed('native_captured_replay_has_no_extra_lookup_or_candidate_action')
         before_bytes = archive.read_bytes()
         if clients: clients.close(); clients = None
         restart_process(runtime, work)
-        runtime.command('cg reload', 'Config has been reloaded!')
-        if backend: clients = Clients(runtime)
+        runtime.command('cg reload', 'Reloaded config.yml and the messages.')
+        if backend: clients = Clients(runtime, PLAYER)
         runtime.command('cg policy capture status','saved file=yes')
         assert archive.read_bytes() == before_bytes; passed('native_restart_keeps_archive_and_does_not_resume_capture')
         runtime.command('cg policy capture start 5m facts', 'Local observation capture could not complete')
@@ -119,9 +119,9 @@ def main():
         runtime.command('cg policy capture clear','Saved local policy observations deleted')
         runtime.command('cg policy capture start 5m identities','IDENTITIES explicitly selected')
         after = denied('CGCaptureIds'); runtime.command('cg policy capture stop','Saved 1 local replay cases')
-        parsed = json.loads(archive.read_text()); assert not parsed['identity_redacted'] and parsed['cases'][0]['ip'] == '127.0.0.1'
+        parsed = json.loads(archive.read_text()); assert not parsed['identity_redacted'] and parsed['cases'][0]['ip'] == PLAYER
         passed('native_explicit_identity_mode_keeps_local_address')
-        candidate['rules'] = [dict(id='fixture-literal',effect='DENY',scope='ALL',target='127.0.0.1',expires_at=0,reason='Owned local fixture')]
+        candidate['rules'] = [dict(id='fixture-literal',effect='DENY',scope='ALL',target=PLAYER,expires_at=0,reason='Owned local fixture')]
         (policy / 'candidate.json').write_text(json.dumps(candidate))
         runtime.command('cg policy test observations candidate captured','Saved local observations: 1; changed outcomes: 1;')
         assert state() == after; passed('native_identity_rule_replay_never_activates_or_adds_actions')
@@ -144,7 +144,7 @@ def main():
             clients.write('connect CGCaptureAllow'); clients.wait('CLIENT CGCaptureAllow login')
             wait_until(runtime, lambda: any('POLICY_JOIN CGCaptureAllow' in line for line in runtime.transcript[offset:]))
             clients.write('close CGCaptureAllow'); clients.wait('CLIENT CGCaptureAllow end')
-        else: assert login(runtime.port,'CGCaptureAllow') == 'LOGIN_SUCCESS'
+        else: assert login(runtime.port,'CGCaptureAllow',PLAYER) == 'LOGIN_SUCCESS'
         observed = wait_until(runtime, lambda: [line for line in runtime.transcript[offset:] if 'POLICY_OBS ' in line])
         assert len(observed) == 1 and 'reason=FLAG_ALLOWED' in observed[0] and 'outcome=ALLOW' in observed[0]
         # Disabling kicks in ENFORCE retains the configured live flag command.
@@ -161,12 +161,12 @@ def main():
         denied('CGCaptureRolled'); assert archive.read_bytes() == saved_bytes
         passed('native_explicit_rollback_restores_actual_denial_and_preserves_observations')
         archive.write_text('{invalid}')
-        runtime.command('cg doctor','Local policy observation capture status=unavailable')
+        runtime.command('cg doctor full','Local policy observation capture status=unavailable')
         denied('CGCorruptSaved'); passed('native_corrupt_optional_archive_keeps_admission_active')
         runtime.command('cg policy capture clear','Saved local policy observations deleted')
         runtime.command('cg policy capture start 5m facts','Local capture ACTIVE:')
         invalid = copy.deepcopy(settings); invalid['operation']['mode'] = 'INVALID'; runtime.write(invalid)
-        runtime.command('cg reload','Reload rejected; active settings preserved.')
+        runtime.command('cg reload','Reload refused; the current settings stay active.')
         denied('CGInvalidDraft'); runtime.command('cg policy capture status','Local capture ACTIVE: session samples=1')
         passed('native_invalid_reload_keeps_existing_capture_and_live_policy')
         runtime.close()

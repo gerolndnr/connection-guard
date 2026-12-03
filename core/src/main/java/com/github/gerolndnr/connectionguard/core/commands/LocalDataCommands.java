@@ -97,7 +97,7 @@ public final class LocalDataCommands {
     public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> reply) {
         final com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages = ConnectionGuard.getMessages();
         if (args.length == 0 || !args[0].equalsIgnoreCase("local")) return false;
-        if (!permission.test("connectionguard.command.local")) { reply.accept(messages.getString("ops.permission")); return true; }
+        if (!permission.test("connectionguard.command.local")) { reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(messages)); return true; }
         ProviderConfiguration current = ConnectionGuard.getActiveDraft();
         if (current == null || current.localStore == null && current.intelStore == null) { reply.accept(messages.getString("ops.local-disabled")); return true; }
         if (args.length == 1 || args.length == 2 && args[1].equalsIgnoreCase("status")) {

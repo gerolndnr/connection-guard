@@ -15,7 +15,7 @@ that blocks before returning a future. Timely known exemptions avoid detector wo
 An unresolved check ends as typed UNKNOWN/TIMEOUT, never a fabricated negative.
 Failure policy and OBSERVE still determine admission. Shutdown or incompatible runtime
 limits cancel the session; an expired permission grant cannot exempt that login.
-`/cg stats` and `/cg doctor` include the number of active login checks.
+`/cg doctor full` includes the number of active login checks.
 
 Shared detector work is independent of a caller. Cancelling or expiring one login
 cannot cancel another caller's same-IP lookup. A shorter deadline can preserve source

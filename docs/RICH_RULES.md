@@ -29,7 +29,7 @@ The new template sets `provider.vpn.proxycheck.api-version: v2`. Live VPN reques
 /cg allow add isp:Fixture ISP vpn 15m Synthetic example only
 /cg deny add country:DE geo 2h Synthetic example only
 /cg deny list
-/cg deny remove <rule-id>
+/cg deny remove <target>
 ```
 
 Examples are not recommended bans of real networks/countries. The existing allow/deny/exempt permissions, expiry, reasons, private atomic store and scopes apply. ASN accepts decimal with optional `AS` prefix, up to AS4294967295. ISP/operator names match exactly, ignoring case, without substring matching. Country uses uppercase two-letter codes. Type accepts VPN/PROXY/TOR/RELAY/HOSTING. Score rules use `>=` against **one exact source ID** from `/cg explain`; other sources' scores cannot satisfy it. IDs contain the enabled-provider index: recheck selectors after reordering providers. Multiword ISP/operator names are accepted before scope/duration, optionally surrounded by double quotes.
@@ -42,7 +42,7 @@ Examples are not recommended bans of real networks/countries. The existing allow
 
 Unknown scores stay unknown. Non-score source disagreements are CONFLICT; incomplete evidence is UNKNOWN. Unresolved rules follow the scope's failure policy: OPEN/OBSERVE permits, CLOSED temporarily refuses verification. Global OBSERVE suppresses all access denials. Metadata denials use a generic rejection without the private reason and do not automatically execute punishment commands or webhooks.
 
-`/cg explain <literal IP>` displays individual fields/status/failure/duration, cache age, matched rule and up to 20 metadata evaluations per scope. This explicit lookup may spend quota. It does not authenticate a player's UUID, apply their permission context or yet replay the entire country/punishment policy. Full simulation and policy activation remain part of the subsequent differentiation package.
+`/cg explain <literal IP> full` displays individual fields/status/failure/duration, cache age, matched rule and up to 20 metadata evaluations per scope. This explicit lookup may spend quota. It does not authenticate a player's UUID, apply their permission context or yet replay the entire country/punishment policy. Full simulation and policy activation remain part of the subsequent differentiation package.
 
 ## General REST metadata
 

@@ -27,11 +27,21 @@ permissions:
     default: op
   connectionguard.command.player:
     default: op
+  connectionguard.notify.vpn:
+    description: Staff line with buttons when a VPN, proxy or Tor login is refused, would be refused or let in.
+    default: op
+  connectionguard.notify.geo:
+    description: Staff line with buttons when a login from a blocked country is refused, would be refused or let in.
+    default: op
   connectionguard.notify.player-intel:
+    default: op
+  connectionguard.command.update:
+    default: op
+  connectionguard.notify.update:
     default: op
 commands:
   connectionguard:
     name: connectionguard
-    description: Retrieve information about connections ingame.
+    description: 'Connection Guard. All commands you may use: /cg help'
     aliases:
       - cg

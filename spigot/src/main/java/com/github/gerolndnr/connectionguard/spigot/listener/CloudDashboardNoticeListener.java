@@ -23,7 +23,7 @@ public final class CloudDashboardNoticeListener implements Listener {
             CloudSync.takeJoinNotice(player.getUniqueId(), authorized, false).ifPresent(notice -> {
                 player.sendMessage(ChatColor.AQUA + "[Connection Guard] " + ChatColor.WHITE + notice.description);
                 TextComponent link = new TextComponent("[ " + notice.action + " ]");
-                link.setColor(ChatColor.GREEN); link.setBold(true); link.setUnderlined(true);
+                link.setColor(ChatColor.AQUA); link.setBold(true); link.setUnderlined(true);
                 link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, notice.url));
                 link.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new BaseComponent[]{new TextComponent(notice.hover)}));
                 player.spigot().sendMessage(link);

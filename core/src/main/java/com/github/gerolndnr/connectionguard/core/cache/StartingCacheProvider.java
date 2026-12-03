@@ -69,7 +69,7 @@ public final class StartingCacheProvider implements CacheProvider {
             synchronized(this){
                 state="unavailable; bounded Memory fallback";
                 for(CompletableFuture<Boolean> edit:edits)edit.complete(false);edits.clear();writes.clear();
-                if(ConnectionGuard.getLogger()!=null)ConnectionGuard.getLogger().warning("Persistent cache unavailable: using bounded Memory; connection checks remain active (details redacted).");
+                if(ConnectionGuard.getLogger()!=null)ConnectionGuard.getLogger().warning("The cache file or Redis is not reachable, so answers are kept in memory until the next restart. Logins are still checked.");
             }
             if(backend!=null)try{backend.disband().get(5,TimeUnit.SECONDS);}catch(Exception ignored){}
             synchronized(this){if(closed){early.disband();stopped.complete(true);}}

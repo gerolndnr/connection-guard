@@ -38,6 +38,11 @@ public final class DecisionCapture implements AutoCloseable {
     private List<String> uncheckedVpnSignals = Collections.emptyList();
     private long observedAt = System.currentTimeMillis();
     private boolean processingError, finished, overload, unresolved, admissionUnresolved, invalidObservation, identityUnavailable;
+    // For the kick screen, staff notice and console line; kept whether or not observers are selected.
+    private String loginName;
+    private VpnResult lastVpn;
+    private GeoLookup lastGeo;
+    private com.github.gerolndnr.connectionguard.core.notice.RecentDecision recent;
     private DecisionCapture(Platform platform, Phase phase, String ip, UUID uuid, IdentityTrust trust, long startedNanos) {
         this.started = startedNanos;
         this.platform = platform; this.phase = phase; this.ip = ip; this.uuid = uuid; this.identityTrust = trust;
@@ -62,6 +67,7 @@ public final class DecisionCapture implements AutoCloseable {
     public String policyGeoSource() { return geoSource.equals("geo.none") ? null : geoSource; }
     public com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages() { return messages; }
     public void playerName(String name) {
+        loginName = name;
         record(()->reportedName=name);
         if(!settings.observe && (settings.webhooks.hasText() || settings.webhooks.hasPlayerEmbeds())) record(()->webhookContext=webhookContext.withPlayerName(name));
     }
@@ -98,6 +104,7 @@ public final class DecisionCapture implements AutoCloseable {
         }
     }
     public void facts(VpnResult vpn, GeoLookup geo, boolean vpnExempt, boolean geoExempt, long asOf) {
+        lastVpn = vpn; lastGeo = geo;
         uncheckedVpnReason = UncheckedVpnAdmissions.unresolved(vpn, vpnExempt);
         uncheckedVpnSignals = UncheckedVpnAdmissions.signals(vpn, vpnExempt);
         record(() -> {
@@ -125,6 +132,47 @@ public final class DecisionCapture implements AutoCloseable {
             }
         });
     }
+    /**
+     * Refuses this login for the reason: gives the refusal its code for /cg explain, writes the console line once, and
+     * returns the kick screen (section-sign codes) for the platform to show.
+     */
+    public synchronized String refuse(Reason reason) {
+        denied(reason);
+        com.github.gerolndnr.connectionguard.core.notice.RecentDecision decision = recent != null && recent.reason == reason
+                ? recent : remember(reason, com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome.REFUSED, true);
+        java.util.Map<String, String> values = new java.util.HashMap<>();
+        GeoResult geo = lastGeo == null ? null : lastGeo.getResult().orElse(null);
+        values.put("%CITY%", geo == null ? "" : geo.getCityName());
+        values.put("%ISP%", geo == null ? "" : geo.getIspName());
+        return com.github.gerolndnr.connectionguard.core.notice.LoginNotices.kick(messages, decision, values);
+    }
+
+    /**
+     * A VPN or country flag: the decision under its code, as refused, would-be-refused (observe) or let in. Logged once;
+     * a flag that is let in only when {@code announce} (staff are told about it).
+     */
+    public synchronized com.github.gerolndnr.connectionguard.core.notice.RecentDecision flagged(Reason reason, boolean refused, boolean announce) {
+        com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome outcome = refused
+                ? com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome.REFUSED
+                : settings.observe && (reason == Reason.VPN_FLAG ? settings.kickVpn : settings.kickGeo)
+                    ? com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome.WOULD_REFUSE
+                    : com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome.LET_IN;
+        if (recent == null || recent.reason != reason) recent = remember(reason, outcome,
+                outcome != com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome.LET_IN || announce);
+        return recent;
+    }
+
+    private com.github.gerolndnr.connectionguard.core.notice.RecentDecision remember(Reason reason,
+            com.github.gerolndnr.connectionguard.core.notice.RecentDecision.Outcome outcome, boolean log) {
+        GeoResult geo = lastGeo == null ? null : lastGeo.getResult().orElse(null);
+        recent = com.github.gerolndnr.connectionguard.core.notice.RecentDecisions.record(System.currentTimeMillis(), loginName, ip, reason, outcome,
+                reason == Reason.VPN_FLAG ? com.github.gerolndnr.connectionguard.core.notice.LoginNotices.kind(lastVpn) : null,
+                reason == Reason.VPN_FLAG ? com.github.gerolndnr.connectionguard.core.notice.LoginNotices.operator(lastVpn) : null,
+                geo == null ? null : geo.getCountryName());
+        if (log) com.github.gerolndnr.connectionguard.core.notice.LoginNotices.console(messages, recent);
+        return recent;
+    }
+
     private void record(Runnable work) {
         if (!captureEnabled || invalidObservation) return;
         try { work.run(); }
@@ -140,6 +188,7 @@ public final class DecisionCapture implements AutoCloseable {
     @Override public synchronized void close() {
         if (finished) return;
         finished = true;
+        com.github.gerolndnr.connectionguard.core.notice.LoginTally.checked();
         if (denied == null && !processingError) ConnectionGuard.uncheckedVpnAdmissions().allowed(uncheckedVpnReason, uncheckedVpnSignals, UncheckedVpnAdmissions.family(ip));
         policyLease.close();
         if (!captureEnabled || invalidObservation) return;

@@ -23,7 +23,7 @@ Labels are not list types and never vote:
 - `booster: ALLOW` (default) makes a booster-only hit a negative VPN verdict, like `relay: ALLOW`, so a player who
   tunnels for a better ping gets in. `booster: VPN` makes it positive ("Gaming booster node"). Explicit VPN, Tor
   and proxy hits take priority; Intel takes booster nodes out of its inferred VPN ranges.
-- `MOBILE` and `SHARED` only appear in `/cg explain <IP>` (`labels=[...]` plus a hint): an IP ban or an IP-based
+- `MOBILE` and `SHARED` only appear in `/cg explain <IP>` (a note row; `labels=[...]` in `/cg explain <IP> full`): an IP ban or an IP-based
   alt check on a mobile carrier hits innocent players, and a shared exit deserves a look.
 
 `/cg local status` shows `booster=` and `labels={BOOSTER=n, MOBILE=n, SHARED=n}` once a manifest carries them. The
@@ -47,8 +47,8 @@ are positive with Type.PROXY and take priority over RELAY ALLOW. HOSTING alone
 blocks with `hosting: BLOCK` (default); with `hosting: REVIEW` it remains UNKNOWN and
 confirms a Blackbox Y when confirmation is enabled.
 
-`/cg local status`, `/cg providers` and `/cg doctor` display **PROXY=ABSENT/LOADED/SKIPPED**,
-per-list entry counts and signed `as_of`. `/cg explain <IP>` includes PROXY membership,
+`/cg local status`, `/cg providers` and `/cg doctor full` display **PROXY=ABSENT/LOADED/SKIPPED**,
+per-list entry counts and signed `as_of`. `/cg explain <IP> full` includes PROXY membership,
 publication time and evidence reason. Source events use existing PROXY and `data_as_of`
 fields. Optional availability changes invalidate cache identity as well as content
 changes, avoiding reuse of decisions made before the proxy index was available.
@@ -114,7 +114,7 @@ A separately selected external Geo source still performs its configured Geo chec
 Data becomes STALE/UNKNOWN after the signed `as_of` plus `max-age-hours`; stale
 classifications cannot block or enter metadata rules. Cache facts cannot outlive
 that expiry; generation, freshness setting and the relay, hosting and booster choices partition the cache.
-`/cg local status`, `/cg providers`, `/cg doctor` and `/cg explain <IP>` identify
+`/cg local status`, `/cg providers`, `/cg doctor full` and `/cg explain <IP>` identify
 `connectionguard-intel`, observed types and manifest `as_of`. To fetch manually:
 `/cg local update connectionguard-intel`, requiring the existing local permission.
 
@@ -142,7 +142,7 @@ remains pending; overlapping source/benchmark lists are not independent evidence
   otherwise the diagnostic explicitly says `FETCH`, an acquisition timestamp rather than a claimed publication date.
   MMDB age always uses the database's embedded `build_epoch`, **not the import date**. Recopying a database cannot
   make old data fresh. All sources use their configured `max-age-hours`; the setting is required to reflect your use case.
-- `/cg local status`, `/cg providers` and `/cg doctor` show active type, readiness, content SHA-256, data age, fetch age,
+- `/cg local status`, `/cg providers` and `/cg doctor full` show active type, readiness, content SHA-256, data age, fetch age,
   time basis, family coverage/database type and source/license/notice. No download endpoint appears in these diagnostics.
 - Local content or data-time/configuration changes create a different cache namespace. Cached source facts also carry
   an expiry; they cannot outlive their local data just because the normal SQLite/Redis cache TTL is longer.

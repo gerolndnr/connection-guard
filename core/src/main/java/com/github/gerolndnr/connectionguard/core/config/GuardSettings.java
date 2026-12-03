@@ -70,10 +70,10 @@ public final class GuardSettings {
         if (allSources > 16) throw new IllegalArgumentException("At most 16 VPN/enrichment providers may be enabled.");
         int threshold = integer(value, "required-positive-flags", 1);
         if (threshold < 1 || threshold > 16 || (enabled > 0 && threshold > enabled)) throw new IllegalArgumentException("required-positive-flags must be 1..enabled voting provider count (maximum 16).");
-        if (vpnFailover.enabled && threshold > 1) warnings.add("Sequential VPN failover uses the first concrete vote (effective threshold 1); required-positive-flags is retained for when provider.vpn-failover.enabled is false.");
-        if (enabled == 0) warnings.add("No VPN provider enabled: VPN classification is UNKNOWN.");
+        if (vpnFailover.enabled && threshold > 1) warnings.add("Failover uses the first source that answers, so required-positive-flags only applies while provider.vpn-failover.enabled is false.");
+        if (enabled == 0) warnings.add("No VPN source is on, so nobody is checked for VPNs. Turn one on under provider: in config.yml.");
         if (bool(value, "behavior.vpn.use-permission-exemption", false) || bool(value, "behavior.geo.use-permission-exemption", false)) {
-            if (!CGLuckPermsHelper.isAvailable()) warnings.add("Permission exemptions enabled but LuckPerms is unavailable; checks remain active.");
+            if (!CGLuckPermsHelper.isAvailable()) warnings.add("Permission exemptions are on, but LuckPerms is not installed. Nobody is exempt by permission; checks still run.");
         }
         String cache = string(value, "provider.cache.type", "SQLite");
         if (!cache.equalsIgnoreCase("SQLite") && !cache.equalsIgnoreCase("Redis") && !cache.equalsIgnoreCase("Memory") && !cache.equalsIgnoreCase("Disabled")) {
@@ -109,23 +109,23 @@ public final class GuardSettings {
         String service = string(value, "provider.geo.service", "IP-API");
         if (!service.equalsIgnoreCase("IP-API") && !service.equalsIgnoreCase("ProxyCheck") && !service.equalsIgnoreCase("Local") && !service.equalsIgnoreCase("Disabled")) throw new IllegalArgumentException("Geo service must be IP-API, ProxyCheck, Local or Disabled.");
         if (service.equalsIgnoreCase("IP-API") || bool(value, "provider.vpn.ip-api.enabled", false)) {
-            warnings.add("IP-API free uses HTTP and is restricted to non-commercial use; check provider terms.");
+            warnings.add("IP-API's free plan looks addresses up without encryption (HTTP) and is for non-commercial use only. Check its terms or pick another source.");
         }
         com.github.gerolndnr.connectionguard.core.webhook.WebhookSettings webhooks = new com.github.gerolndnr.connectionguard.core.webhook.WebhookSettings(value);
         if (bool(value, "provider.vpn.ipqualityscore.enabled", false)) {
-            warnings.add("IPQualityScore budgets count local requests and reset on restart; they are not the account monthly balance. Use your own key and check current provider terms.");
+            warnings.add("The IPQualityScore budget counts this server's lookups since the last restart, not the account's monthly balance. Check your credits on their website.");
             if (integer(value, "provider.vpn.ipqualityscore.strictness", 0) >= 2)
-                warnings.add("IPQualityScore strictness 2+ increases false-positive risk; validate in OBSERVE before enforcement.");
+                warnings.add("IPQualityScore strictness 2 or higher flags more players by mistake. Try it in observe mode first.");
         }
         boolean trust = bool(value, "identity.trust-forwarded-uuid", false);
-        if (trust) warnings.add("Forwarded UUID trust enabled: restrict backend access and verify proxy/Floodgate forwarding; a public IP is insufficient proof.");
+        if (trust) warnings.add("Forwarded UUIDs are trusted. Make sure players can reach this server only through your proxy, or anyone can claim any UUID.");
         com.github.gerolndnr.connectionguard.core.admission.AdmissionSettings admission = new com.github.gerolndnr.connectionguard.core.admission.AdmissionSettings(value);
-        if (admission.enabled) warnings.add("Overload limits skip detection on refused admissions; only overload.deny-connections may temporarily deny (OBSERVE suppresses denial). Provider failure policies do not change this choice.");
+        if (admission.enabled) warnings.add("Join limits are on: logins above a limit are let in unchecked, unless overload.deny-connections is set.");
         boolean floodgate = bool(value, "identity.floodgate.enabled", false);
         if (floodgate && !com.github.gerolndnr.connectionguard.core.identity.FloodgateIdentity.isAvailable())
-            warnings.add("Native Floodgate identity selected but the canonical API is unavailable; no native exemption is granted.");
+            warnings.add("Floodgate identity is selected, but the Floodgate API is not available, so Bedrock players get no exemption.");
         boolean paperForwarding = bool(value, "identity.paper-modern-forwarding.enabled", false);
-        if (paperForwarding) warnings.add("Native Paper modern forwarding selected: only qualified native pre-login profile paths supply gateway authority; protect the proxy secret and backend access. This is not independent account authentication.");
+        if (paperForwarding) warnings.add("Paper modern forwarding is selected: only logins forwarded by your Velocity proxy count as verified. Keep the forwarding secret private and the server reachable only through the proxy.");
         return new GuardSettings(limits, admission, mode.equals("OBSERVE"), trust, floodgate, paperForwarding,
                 new com.github.gerolndnr.connectionguard.core.extensions.AdmissionHookSettings(value),
                 policy(value, "failure-policy.vpn"), policy(value, "failure-policy.geo"), warnings, webhooks,

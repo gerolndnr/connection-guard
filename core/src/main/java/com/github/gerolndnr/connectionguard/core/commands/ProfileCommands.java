@@ -11,9 +11,9 @@ public final class ProfileCommands {
     public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> reply) {
         if(args.length==0||!args[0].equalsIgnoreCase("profile")) return false;
         MessageCatalog messages=ConnectionGuard.getMessages();
-        if(!permission.test("connectionguard.command.profile")){reply.accept(messages.getString("ops.permission"));return true;}
+        if(!permission.test("connectionguard.command.profile")){reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(messages));return true;}
         if(args.length==1||args.length==2&&args[1].equalsIgnoreCase("list")) {
-            reply.accept(messages.getString("ops.profile-list"));reply.accept(ConnectionGuard.apiLookupStatus());return true;
+            reply.accept(messages.getString("ops.profile-list"));return true;
         }
         if(args.length<3||args.length>4||!args[1].equalsIgnoreCase("show")){reply.accept(messages.getString("ops.profile-usage"));return true;}
         String name=args[2].toLowerCase(Locale.ROOT);int cap=1000;
