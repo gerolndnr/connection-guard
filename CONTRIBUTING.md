@@ -21,4 +21,6 @@ Before publishing a release, align the Gradle project version and Velocity's `@P
 
 For a stable thin release, attach both files from the same build to the GitHub release whose tag is exactly the plugin version (no `v` prefix). Publish the `*-libraries.jar` before offering the thin plugin: a first start without it downloads it from that release over HTTPS. Without a valid local archive and a successful download, Connection Guard cannot enable. The standalone JAR includes the same libraries and does not use this download. Optional database drivers still load independently when selected.
 
+`/cg update install` prepares the standalone JAR from the signed release list, also on a thin installation ([Updates](docs/UPDATES.md)).
+
 See [VPN provider failures and caching](docs/PROVIDER_FAILURES.md) for incomplete verdicts, provider recovery and clearing entries created by older versions.
