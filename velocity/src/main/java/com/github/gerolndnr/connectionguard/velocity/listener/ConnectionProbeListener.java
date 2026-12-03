@@ -1,6 +1,7 @@
 package com.github.gerolndnr.connectionguard.velocity.listener;
 
 import com.github.gerolndnr.connectionguard.core.probe.ConnectionProbes;
+import com.github.gerolndnr.connectionguard.core.probe.SessionCheck;
 import com.github.gerolndnr.connectionguard.velocity.ConnectionGuardVelocityPlugin;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -10,6 +11,7 @@ import com.velocitypowered.api.event.connection.ConnectionHandshakeEvent;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.connection.PreLoginEvent;
+import com.velocitypowered.api.event.player.GameProfileRequestEvent;
 import com.velocitypowered.api.proxy.InboundConnection;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.scheduler.ScheduledTask;
@@ -20,6 +22,9 @@ import java.net.Inet6Address;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -32,13 +37,18 @@ public final class ConnectionProbeListener {
     public static final int SAMPLES = 12, SAMPLE_SECONDS = 5;
     private final ConnectionGuardVelocityPlugin plugin;
     private final ConnectionProbes probes;
+    private static final long SECRET_MILLIS = 60_000;
+    private static final int MAX_SECRETS = 10_000;
     private final Map<UUID, ScheduledTask> tasks = new ConcurrentHashMap<>();
+    /** Encrypted shared secrets of logins in progress, by socket, until the profile request (at most a minute). */
+    private final Map<String, Secret> secrets = new ConcurrentHashMap<>();
     private final ScheduledTask expiry;
 
     public ConnectionProbeListener(ConnectionGuardVelocityPlugin plugin, ConnectionProbes probes) {
         this.plugin = plugin; this.probes = probes;
         // Logins that never join are written once they are a minute old, even on a quiet server.
-        expiry = plugin.getProxyServer().getScheduler().buildTask(plugin, probes::expire).repeat(30, TimeUnit.SECONDS).schedule();
+        expiry = plugin.getProxyServer().getScheduler().buildTask(plugin, () -> { probes.expire(); forgetSecrets(System.currentTimeMillis() - SECRET_MILLIS); })
+                .repeat(30, TimeUnit.SECONDS).schedule();
     }
 
     @Subscribe
@@ -52,6 +62,77 @@ public final class ConnectionProbeListener {
         InetSocketAddress address = connection.getRemoteAddress();
         probes.preLogin(key(address), address.getAddress(), behindProxy(channel, address) ? null : channel,
                 connection.getProtocolVersion().getProtocol(), connection.getVirtualHost().map(InetSocketAddress::getHostString).orElse(null));
+        // The session check needs the server hash of this login, so the encryption response is read on its way to Velocity.
+        // Behind HAProxy/TCPShield the address is still the player's, the one Velocity itself would send to Mojang.
+        if (probes.sessionCheck() != null && authenticates(event.getResult()) && secrets.size() < MAX_SECRETS) {
+            String key = key(address), username = event.getUsername();
+            SessionSecretCapture.install(channel, secret -> remember(key, new Secret(username, secret, System.currentTimeMillis())));
+        }
+    }
+
+    /** After Velocity has authenticated the player with Mojang: ask once more, with the player's address. */
+    @Subscribe(order = PostOrder.LAST)
+    public void authenticated(GameProfileRequestEvent event) {
+        InboundConnection connection = event.getConnection();
+        String key = key(connection.getRemoteAddress());
+        Secret secret = secrets.remove(key);
+        if (secret == null) return;
+        boolean started = false;
+        try {
+            SessionSecretCapture.uninstall(channel(field(connection, "delegate"), "getConnection"));
+            SessionCheck check = probes.sessionCheck();
+            if (check == null || !probes.active() || !event.isOnlineMode()) return;
+            if (velocityChecksAddresses()) { check.count(SessionCheck.Result.ENFORCED); probes.session(key, SessionCheck.Result.ENFORCED); return; }
+            KeyPair keys = keyPair();
+            if (keys == null) return;
+            String serverId = SessionCheck.serverId(keys, secret.encrypted);
+            probes.sessionStarted(key);
+            started = true;
+            check.submit(secret.username, serverId, connection.getRemoteAddress().getHostString(), event.getOriginalProfile().getId(),
+                    result -> probes.session(key, result));
+        } catch (GeneralSecurityException | RuntimeException unavailable) {
+            if (started) probes.session(key, SessionCheck.Result.ERROR);
+        } finally {
+            secret.wipe();
+        }
+    }
+
+    private boolean authenticates(PreLoginEvent.PreLoginComponentResult result) {
+        if (!result.isAllowed() || result.isForceOfflineMode()) return false;
+        return result.isOnlineModeAllowed() || plugin.getProxyServer().getConfiguration().isOnlineMode();
+    }
+
+    private void remember(String key, Secret secret) {
+        if (secrets.size() >= MAX_SECRETS) { secret.wipe(); return; }
+        Secret old = secrets.put(key, secret);
+        if (old != null) old.wipe();
+    }
+
+    private void forgetSecrets(long before) {
+        secrets.entrySet().removeIf(entry -> { if (entry.getValue().at >= before) return false; entry.getValue().wipe(); return true; });
+    }
+
+    /** prevent-client-proxy-connections: Velocity already sent the address, and only players who passed get here. */
+    private boolean velocityChecksAddresses() {
+        try {
+            Object config = plugin.getProxyServer().getConfiguration();
+            return Boolean.TRUE.equals(config.getClass().getMethod("shouldPreventClientProxyConnections").invoke(config));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unknown) { return false; }
+    }
+
+    /** VelocityServer#getServerKeyPair: the key pair of the encryption request. */
+    private KeyPair keyPair() {
+        try {
+            Object proxy = plugin.getProxyServer();
+            Object keys = proxy.getClass().getMethod("getServerKeyPair").invoke(proxy);
+            return keys instanceof KeyPair ? (KeyPair) keys : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
+    }
+
+    private static final class Secret {
+        final String username; final byte[] encrypted; final long at;
+        Secret(String username, byte[] encrypted, long at) { this.username = username; this.encrypted = encrypted; this.at = at; }
+        void wipe() { Arrays.fill(encrypted, (byte) 0); }
     }
 
     @Subscribe
@@ -80,7 +161,7 @@ public final class ConnectionProbeListener {
         probes.left(player.getUniqueId(), client(player));
     }
 
-    public void close() { expiry.cancel(); tasks.keySet().forEach(this::cancel); }
+    public void close() { expiry.cancel(); tasks.keySet().forEach(this::cancel); forgetSecrets(Long.MAX_VALUE); }
 
     private void cancel(UUID uuid) { ScheduledTask task = tasks.remove(uuid); if (task != null) task.cancel(); }
 

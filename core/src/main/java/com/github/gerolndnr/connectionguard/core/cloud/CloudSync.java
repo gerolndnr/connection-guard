@@ -30,6 +30,8 @@ public final class CloudSync {
     private static volatile CloudSync current;
     /** The connection probe's counts (Velocity), sent with the network signals; null on other platforms. */
     private static volatile com.github.gerolndnr.connectionguard.core.probe.ProbeCounts probeCounts;
+    /** The share of logins the probe's session check asks Mojang about (0..1), as the cloud last said; 1 until it says otherwise. */
+    private static volatile double probeSessionShare = 1;
     private static ScheduledThreadPoolExecutor worker;
     private static boolean manualSyncRecorded;
     private static long lastManualSyncNanos;
@@ -554,6 +556,7 @@ public final class CloudSync {
         lastSyncAt = System.currentTimeMillis();
         JsonObject r = reply.body;
         applyLink(r);
+        applyProbeSettings(r);
         recorder.acceptEvents(claimed && r.get("accept_events").getAsBoolean());
         }
         JsonObject r = reply.body;
@@ -940,6 +943,16 @@ public final class CloudSync {
         CloudSync sync = current;
         return sync != null && !sync.closed && sync.contributing() && !sync.legacyProbe;
     }
+    /** The cloud tunes the probe's session check without a plugin release: {"probe":{"session_check":0..1}}; absent keeps the last value. */
+    static void applyProbeSettings(JsonObject response) {
+        JsonElement probe = response.get("probe");
+        if (probe == null || !probe.isJsonObject()) return;
+        JsonElement share = probe.getAsJsonObject().get("session_check");
+        if (share == null || !share.isJsonPrimitive() || !share.getAsJsonPrimitive().isNumber()) return;
+        double value = share.getAsDouble();
+        if (value >= 0 && value <= 1) probeSessionShare = value;
+    }
+    public static double probeSessionShare() { return probeSessionShare; }
     /** Velocity: the connection probe's counts window, sent with the network signals. */
     public static void attachProbeCounts(com.github.gerolndnr.connectionguard.core.probe.ProbeCounts counts) { probeCounts = counts; }
     static com.github.gerolndnr.connectionguard.core.probe.ProbeCounts probeCounts() { return probeCounts; }
