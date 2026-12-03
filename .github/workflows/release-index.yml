@@ -71,16 +71,20 @@ jobs:
           org.gradle.java.installations.auto-download=false
           org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64
           EOF
-          while read -r version; do
+          # The versions come on descriptor 3 and Gradle reads /dev/null: Gradle reads stdin, and fed the list it swallowed
+          # every version after the first.
+          while read -r version <&3; do
             git rev-parse -q --verify "refs/tags/$version^{commit}" > /dev/null || { echo "::error::Tag $version is missing"; exit 1; }
             tree="$RUNNER_TEMP/tag-$version"
             git worktree add -q --detach "$tree" "refs/tags/$version"
             printf '%s  %s\n' 'cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8' \
               "$tree/gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
-            (cd "$tree" && ./gradlew --no-daemon --console=plain shadowJar)
+            (cd "$tree" && ./gradlew --no-daemon --console=plain shadowJar < /dev/null)
             cp "$tree/build/libs/connection-guard-$version-all.jar" "$RUNNER_TEMP/rebuilt/"
             echo "Rebuilt $version from $(git rev-parse "refs/tags/$version^{commit}"): $(sha256sum "$RUNNER_TEMP/rebuilt/connection-guard-$version-all.jar" | cut -d' ' -f1)"
-          done < "$RUNNER_TEMP/new-versions.txt"
+          done 3< "$RUNNER_TEMP/new-versions.txt"
+          expected=$(grep -c . "$RUNNER_TEMP/new-versions.txt"); built=$(find "$RUNNER_TEMP/rebuilt" -name '*.jar' | wc -l)
+          [ "$built" -eq "$expected" ] || { echo "::error::Rebuilt $built of $expected new releases"; exit 1; }
 
       - name: Verify every JAR and sign the list
         env:
