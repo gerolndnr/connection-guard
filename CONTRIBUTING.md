@@ -24,3 +24,7 @@ For a stable thin release, attach both files from the same build to the GitHub r
 `/cg update install` prepares the standalone JAR from the signed release list, also on a thin installation ([Updates](docs/UPDATES.md)).
 
 See [VPN provider failures and caching](docs/PROVIDER_FAILURES.md) for incomplete verdicts, provider recovery and clearing entries created by older versions.
+
+## Releases
+
+Every stable release is a benchmarked release candidate with its final version number: [Releasing](docs/RELEASING.md) lists the steps in order, and `ci/release_gate.py` refuses a release that skips one it can check.

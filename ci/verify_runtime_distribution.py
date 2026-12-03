@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 from pathlib import Path
 import zipfile
 
@@ -28,7 +29,7 @@ def verify(full_path, thin_path, pack_path):
                 "Only the thin plugin may carry a library download manifest.")
         manifest = dict(line.split("=", 1) for line in thin.read(MANIFEST).decode().splitlines())
         payload = pack_path.read_bytes()
-        url = "" if version.endswith("-SNAPSHOT") else (
+        url = "" if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) else (
             f"https://github.com/gerolndnr/connection-guard/releases/download/{version}/{pack_path.name}"
         )
         require(manifest == {"file": f"connection-guard-{version}-libraries.jar", "size": str(len(payload)),

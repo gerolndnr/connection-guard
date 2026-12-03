@@ -48,7 +48,8 @@ val generateConnectionGuardVersion by tasks.registering {
     inputs.property("pluginVersion", pluginVersion)
     outputs.dir(generatedVersionDirectory)
     doLast {
-        require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-SNAPSHOT)?").matches(pluginVersion))
+        // The versions ci/verify_version.py allows: a release, a beta or release candidate of it, or a snapshot.
+        require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-SNAPSHOT|-(?:beta|rc)\\.[0-9]+)?").matches(pluginVersion))
         val output = generatedVersionDirectory.get().file("com/github/gerolndnr/connectionguard/velocity/BuildVersion.java").asFile
         output.parentFile.mkdirs()
         output.writeText("package com.github.gerolndnr.connectionguard.velocity;\npublic final class BuildVersion { public static final String VERSION = \"$pluginVersion\"; private BuildVersion() {} }\n")
