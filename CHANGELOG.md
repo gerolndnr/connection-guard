@@ -16,6 +16,10 @@
 
 - A new installation gets one block once the server is up; every later start gets one status line (`Connection Guard 0.7.0 · Protection active · Enforce · Cloud off`) with changes for this server below it. Notices that arrive late, such as a message-file upgrade, join that block instead of standing alone.
 
+### Packaging
+
+- Added an optional thin plugin with one version-matched runtime library archive. The thin build verifies it before enabling protection and reuses the verified archive on restart. Stable thin builds can download it from their GitHub release; development builds use a preinstalled archive. If the archive cannot be loaded, for example because GitHub is unreachable, the console says why and what to do in a few aligned lines, in the server's language and without a stack trace. Archives of older versions are deleted at start. The standalone JAR is still available. [Build and install the thin distribution](CONTRIBUTING.md#thin-distribution).
+
 ### Messages and commands
 
 - New kick screens in English, German and Spanish: what happened and one next step, without staff commands. Each ends with a four-character code (for example `K7QM`); `/cg explain <code>` shows the decision for 24 hours, also after a restart (`recent-decisions.json`, readable only by the server's user).

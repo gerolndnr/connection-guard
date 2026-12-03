@@ -5,6 +5,7 @@ import net.byteflux.libby.Library;
 import com.github.gerolndnr.connectionguard.bungee.commands.ConnectionGuardBungeeCommand;
 import com.github.gerolndnr.connectionguard.bungee.listener.ConnectionGuardBungeeListener;
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
+import com.github.gerolndnr.connectionguard.core.bootstrap.RuntimeLibraries;
 import com.github.gerolndnr.connectionguard.core.config.GuardSettings;
 import com.github.gerolndnr.connectionguard.core.config.ProviderConfiguration;
 import com.github.gerolndnr.connectionguard.core.cache.NoCacheProvider;
@@ -26,6 +27,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 
@@ -37,13 +39,24 @@ public class ConnectionGuardBungeePlugin extends Plugin {
     private volatile Configuration languageConfig;
 
     private HashMap<String, VpnProvider> vpnProviderMap;
+    private boolean librariesReady;
 
     @Override
     public void onEnable() {
-        try { enableGuard(); }
+        Path archive;
+        try { archive = RuntimeLibraries.prepare(getDataFolder().toPath()); }
+        catch (RuntimeLibraries.Unavailable unavailable) {
+            // Explained in the console, without a stack trace; the server runs on without Connection Guard.
+            for (String line : unavailable.lines()) getLogger().severe(line);
+            return;
+        }
+        PluginLibraries libraries = new PluginLibraries(this);
+        if (archive != null) libraries.append(archive);
+        librariesReady = true;
+        try { enableGuard(libraries); }
         catch (RuntimeException | LinkageError failure) { com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(failure, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.STARTUP); throw failure; }
     }
-    private void enableGuard() {
+    private void enableGuard(BungeeLibraryManager libraryManager) {
         connectionGuardBungeePlugin = this;
         vpnProviderMap = new HashMap<>();
 
@@ -80,8 +93,6 @@ public class ConnectionGuardBungeePlugin extends Plugin {
         languageFile = selectedMessages.file.toFile();
         languageConfig = selectedMessages.document;
 
-        // 3. Download libraries used for vpn and geo checks
-        BungeeLibraryManager libraryManager = new BungeeLibraryManager(this);
         // A one-time download of a database driver is no news; failures are still logged.
         libraryManager.setLogLevel(net.byteflux.libby.logging.LogLevel.WARN);
         libraryManager.addMavenCentral();
@@ -92,19 +103,6 @@ public class ConnectionGuardBungeePlugin extends Plugin {
             } else if (id.equals("sqlite")) libraryManager.loadLibrary(Library.builder().groupId("org.xerial").artifactId("sqlite-jdbc").version("3.46.0.0").build());
             else throw new IllegalArgumentException("Unknown migration driver.");
         });
-
-        Library bstatsLibrary = Library.builder()
-                // Weird replaceAll is necessary, because the gradle shadow relocate method will
-                // rewrite org.bstats to com.github.gerolndnr.connectionguard.libs.org.bstats
-                // here; the literal is kept separate from the package relocation.
-                .groupId("org#bstats".replaceAll("#", "."))
-                .artifactId("bstats-bungeecord")
-                .version("3.0.2")
-                .relocate("org{}bstats", "com{}github{}gerolndnr{}connectionguard{}libs{}org{}bstats")
-                .build();
-
-        libraryManager.addMavenCentral();
-        libraryManager.loadLibrary(bstatsLibrary);
 
         // 4. Register specified cache provider
         switch (getConfig().getString("provider.cache.type").toLowerCase()) {
@@ -186,13 +184,15 @@ public class ConnectionGuardBungeePlugin extends Plugin {
 
         getProxy().getPluginManager().registerCommand(this, new ConnectionGuardBungeeCommand());
 
-        Metrics metrics = new Metrics(this, 22912);
+        new Metrics(this, 22912);
         // After the proxy's own startup lines: the block is the last thing an operator sees.
         getProxy().getScheduler().schedule(this, com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready, 1, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     @Override
     public void onDisable() {
+        if (!librariesReady) return;
+        librariesReady = false;
         com.github.gerolndnr.connectionguard.core.startup.StartupConsole.shutdown();
         com.github.gerolndnr.connectionguard.bungee.listener.BanPluginListeners.uninstall();
         ConnectionGuard.shutdown();
@@ -200,6 +200,12 @@ public class ConnectionGuardBungeePlugin extends Plugin {
         ConnectionGuard.closeCache();
         // Last: a prepared update replaces this JAR only after everything else has stopped.
         com.github.gerolndnr.connectionguard.core.update.Updates.shutdown();
+    }
+
+    private static final class PluginLibraries extends BungeeLibraryManager {
+        PluginLibraries(ConnectionGuardBungeePlugin plugin) { super(plugin); }
+
+        void append(Path archive) { addToClasspath(archive); }
     }
 
     public Configuration getConfig() {

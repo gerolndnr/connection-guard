@@ -35,6 +35,8 @@ Permission `connectionguard.command.update` (default: operators).
 
 The JAR you ran before is kept in `plugins/ConnectionGuard/updates/previous/` (only the last one).
 
+The release list carries the standalone JAR only. On the optional [thin build](../CONTRIBUTING.md#thin-distribution), `/cg update install` therefore prepares the standalone JAR, which contains the same libraries; to stay on the thin build, replace the thin JAR and its `*-libraries.jar` by hand.
+
 ## How it is verified
 
 - **The release list** (`releases.json`) carries an ECDSA P-256 signature. The plugin pins two public keys, the current one and the next one, so the key can be changed without an update. A list older than one the server has already seen is refused.

@@ -26,7 +26,8 @@ RUNTIMES = {
 }
 FAILURES = ("NoClassDefFoundError", "ClassNotFoundException", "Error occurred while enabling",
             "Error occurred while disabling", "Unable to load plugin", "Could not load plugin",
-            "Unable to initialize plugin", "Exception in thread")
+            "Unable to initialize plugin", "Exception in thread", "bStats initialization failed",
+            "Connection Guard could not load its runtime libraries")
 
 
 def digest(path):
@@ -55,7 +56,7 @@ def download_runtime(platform, directory):
     return target
 
 
-def setup(directory, platform, artifact, runtime, accept_eula):
+def setup(directory, platform, artifact, runtime, accept_eula, libraries=None):
     require(platform != "paper" or accept_eula, "Paper requires explicit --accept-eula after a conscious EULA decision.")
     require(shutil.disk_usage(directory).free >= 512 * 1024 * 1024,
             "At least 512 MiB of free disk space is required for an isolated runtime fixture.")
@@ -66,6 +67,15 @@ def setup(directory, platform, artifact, runtime, accept_eula):
     (plugins / "bStats").mkdir()
     with zipfile.ZipFile(artifact) as jar:
         version = json.loads(jar.read("velocity-plugin.json"))["version"]
+        if libraries is not None:
+            require(libraries.name == f"connection-guard-{version}-libraries.jar", "Use the matching library archive.")
+            data = plugins / ("connection-guard" if platform == "velocity" else "ConnectionGuard")
+            (data / "runtime").mkdir(parents=True)
+            shutil.copyfile(libraries, data / "runtime" / libraries.name)
+            config = jar.read("config.yml").decode()
+            config, count = re.subn(r"""(?m)^    type: ['"]?SQLite['"]?[ \t]*$""", "    type: 'Memory'", config)
+            require(count == 1, "Could not isolate the test from the optional SQLite download.")
+            (data / "config.yml").write_text(config)
     if platform == "velocity":
         with zipfile.ZipFile(runtime) as jar:
             config = jar.read("default-velocity.toml").decode()
@@ -91,8 +101,8 @@ def setup(directory, platform, artifact, runtime, accept_eula):
     return version
 
 
-def run(artifact, platform, runtime, directory, java, accept_eula, source_commit):
-    version = setup(directory, platform, artifact, runtime, accept_eula)
+def run(artifact, platform, runtime, directory, java, accept_eula, source_commit, libraries=None):
+    version = setup(directory, platform, artifact, runtime, accept_eula, libraries)
     transcript = []
     lines = queue.Queue()
     arguments = [java, "-Xms128m", "-Xmx768m" if platform == "paper" else "-Xmx256m",
@@ -150,6 +160,8 @@ def run(artifact, platform, runtime, directory, java, accept_eula, source_commit
                   "plugin_enabled": True, "help_passed": True, "reload_passed": True, "shutdown_passed": True,
                   "console_sha256": digest(log), "other_plugins": [], "telemetry_enabled": False,
                   "real_player_login_tested": False, "all_platform_versions_tested": False}
+        if libraries is not None:
+            result["runtime_libraries_sha256"] = digest(libraries)
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         return result
     finally:
@@ -172,6 +184,7 @@ def run(artifact, platform, runtime, directory, java, accept_eula, source_commit
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact", type=Path, required=True)
+    parser.add_argument("--libraries", type=Path, help="Matching runtime archive to preinstall for a thin JAR.")
     parser.add_argument("--platform", choices=RUNTIMES, required=True)
     parser.add_argument("--runtime", type=Path, help="Already downloaded, hash-checked official runtime; otherwise download.")
     parser.add_argument("--work-dir", type=Path, required=True, help="A new, isolated fixture directory.")
@@ -186,7 +199,7 @@ def main():
     require(not directory.exists(), "Fixture directory already exists; inspect evidence before retrying.")
     directory.mkdir(mode=0o700, parents=True)
     runtime = args.runtime.resolve(strict=True) if args.runtime else download_runtime(args.platform, directory)
-    result = run(artifact, args.platform, runtime, directory, args.java, args.accept_eula, source_commit)
+    result = run(artifact, args.platform, runtime, directory, args.java, args.accept_eula, source_commit, args.libraries)
     print(json.dumps(result, indent=2))
 
 

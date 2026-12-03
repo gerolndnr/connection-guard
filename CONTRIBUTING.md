@@ -15,4 +15,12 @@ The `Build` GitHub Actions workflow runs on pull requests, pushes to `master`, a
 
 Before publishing a release, align the Gradle project version and Velocity's `@Plugin` version, run the build and artifact verifier, complete the appropriate server/proxy runtime checks, review changes and document compatibility and upgrade notes. Publishing to GitHub or a plugin directory is a separate step.
 
+## Thin distribution
+
+`./gradlew thinJar` (also run by `assemble`) builds the standalone `*-all.jar`, the `*-thin.jar`, and the matching `*-libraries.jar` in `build/libs/`. The thin plugin loads the separate archive before enabling protection. Install only one plugin JAR. To preinstall the archive, place the unmodified `*-libraries.jar` in `plugins/ConnectionGuard/runtime/` on Paper, Spigot or BungeeCord, or `plugins/connection-guard/runtime/` on Velocity. The archive is checked against the SHA-256 embedded in the plugin, including on subsequent starts. Snapshot builds use this preinstalled archive.
+
+For a stable thin release, attach both files from the same build to the GitHub release whose tag is exactly the plugin version (no `v` prefix). Publish the `*-libraries.jar` before offering the thin plugin: a first start without it downloads it from that release over HTTPS. Without a valid local archive and a successful download, Connection Guard cannot enable: the console then names the cause (for example "github.com could not be reached"), the file and folder to put it in, its download link and the standalone JAR as the alternative, in the server's `message-language` and without a stack trace. Only the running version's archive is kept: archives of other versions and abandoned partial downloads are deleted at start, and the standalone JAR removes the thin build's archives. The standalone JAR includes the same libraries and does not use this download. Optional database drivers still load independently when selected.
+
+`/cg update install` prepares the standalone JAR from the signed release list, also on a thin installation ([Updates](docs/UPDATES.md)).
+
 See [VPN provider failures and caching](docs/PROVIDER_FAILURES.md) for incomplete verdicts, provider recovery and clearing entries created by older versions.
