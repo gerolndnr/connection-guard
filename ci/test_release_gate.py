@@ -13,7 +13,7 @@ import zipfile
 from release_gate import (QualificationError, class_with_version, validate_benchmark, validate_distribution,
                           validate_release_texts, validate_runtime_evidence)
 from startup_smoke import RUNTIMES
-from verify_artifact import verify, PACKAGE
+from verify_artifact import verify, PACKAGE, release_number as version_number
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -161,7 +161,7 @@ class ArtifactRegressionTest(unittest.TestCase):
             "policy/PolicyShadow", "policy/PolicyShadow$Session", "policy/PolicyShadow$State", "policy/PolicyShadow$View",
             "policy/PolicyJournal", "policy/PolicyJournal$Revision", "policy/PolicyJournal$Operation",
             "policy/DecisionLeases", "policy/DecisionLeases$Lease", "rules/AccessRuleStore$State", "commands/PolicyCommands", "cloud/PluginErrorReports", "cloud/PluginErrorReports$Context", "cloud/PluginErrorReports$Pending", "cloud/PluginErrorReports$Report", "cloud/PluginErrorReports$Frame")]
-        if tuple(map(int, version.removesuffix("-SNAPSHOT").split("."))) >= (0, 6, 1):
+        if version_number(version) >= (0, 6, 1):
             selected.extend(prefix + "policy/" + name + ".class" for name in
                             ("PolicyObservationCapture", "PolicyObservationCapture$Session", "PolicyObservationCapture$View", "PolicyObservationCapture$State"))
         selected.append("policy/examples.json")
@@ -184,7 +184,7 @@ class ArtifactRegressionTest(unittest.TestCase):
         with zipfile.ZipFile(artifact) as jar:
             version = json.loads(jar.read("velocity-plugin.json"))["version"]
             resources = {name: jar.read(name) for name in jar.namelist()}
-        if tuple(map(int, version.removesuffix("-SNAPSHOT").split("."))) < (0, 6, 1):
+        if version_number(version) < (0, 6, 1):
             return
         prefix = PACKAGE.replace(".", "/") + "/core/"
         entries = [prefix + name + ".class" for name in ("config/ApiLookupPolicy", "config/ApiLookupPolicy$Mode",
