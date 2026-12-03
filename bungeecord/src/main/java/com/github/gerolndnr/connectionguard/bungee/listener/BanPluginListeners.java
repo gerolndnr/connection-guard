@@ -4,6 +4,7 @@ import com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads;
 import com.github.gerolndnr.connectionguard.core.player.connectors.AdvancedBanConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.BanManagerConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.LiteBansConnector;
+import com.github.gerolndnr.connectionguard.core.player.connectors.PlanConnector;
 import com.github.gerolndnr.connectionguard.core.player.connectors.Reflect;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
@@ -16,7 +17,8 @@ import java.util.logging.Logger;
  * Read-only listeners for the punishments of LiteBans, AdvancedBan and BanManager on BungeeCord, for Player
  * Intelligence. BungeeCord binds a handler by its parameter type, so these are compiled against stand-ins carrying
  * only the event class names; they are registered only for plugins that are installed, and nothing of them is
- * bundled. Handlers run last, never cancel or change the event, and collect nothing while contributions are off.
+ * bundled. Handlers run last, never cancel or change the event, and collect nothing while contributions are off. Plan
+ * Player Analytics on the proxy, when installed, gives the network's playtime ({@link PlanConnector}).
  */
 public final class BanPluginListeners {
     private BanPluginListeners() { }
@@ -25,11 +27,13 @@ public final class BanPluginListeners {
         net.md_5.bungee.api.plugin.PluginManager plugins = guard.getProxy().getPluginManager();
         Plugin liteBans = plugins.getPlugin("LiteBans");
         if (liteBans != null) LiteBansConnector.startSoon(liteBans.getClass().getClassLoader());
+        Plugin plan = plugins.getPlugin("Plan");
+        if (plan != null) PlanConnector.startSoon(plan.getClass().getClassLoader(), true);
         register(guard, log, "AdvancedBan", AdvancedBanConnector.SOURCE, "me.leoko.advancedban.bungee.event.PunishmentEvent", AdvancedBan::new);
         register(guard, log, "BanManager", BanManagerConnector.SOURCE, "me.confuser.banmanager.bungee.api.events.PlayerBannedEvent", BanManager::new);
     }
 
-    public static void uninstall() { LiteBansConnector.stop(); }
+    public static void uninstall() { LiteBansConnector.stop(); PlanConnector.stop(); }
 
     private static void register(Plugin guard, Logger log, String plugin, String source, String probe, java.util.function.Supplier<Listener> listener) {
         Plugin installed = guard.getProxy().getPluginManager().getPlugin(plugin);

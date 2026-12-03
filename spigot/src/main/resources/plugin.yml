@@ -11,6 +11,7 @@ softdepend:
   - LiteBans
   - AdvancedBan
   - BanManager
+  - Plan
 permissions:
   connectionguard.command.profile:
     default: op
