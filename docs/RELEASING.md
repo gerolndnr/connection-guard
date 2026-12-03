@@ -19,6 +19,9 @@ the candidate.
 
 - PR "Release candidate X.Y.Z-rc.N": the version in `build.gradle.kts` becomes `X.Y.Z-rc.N`, nothing else. Merge after the
   owner's OK and a green Build.
+- Before opening that PR, build the candidate version locally and run every step of the Build workflow against it, from a
+  clean tree. The first candidate of a release is often the first build with a pre-release version since the last release,
+  so a check that only knows `X.Y.Z` or `-SNAPSHOT` fails here; fix it on `master` first (`ci/` only).
 - **From here until the release, `master` takes no code.** Documentation, `ci/` and `release-index/` may change; any other
   change needs a new candidate (`rc.N+1`) and a new benchmark. The gate checks this.
 - Take the standalone JAR of the Build run of the merge commit, or build it from that commit: the build is reproducible, both
