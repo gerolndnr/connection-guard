@@ -13,13 +13,13 @@ public final class NativeLanguageParsers {
         for(String code:Arrays.asList("en","de","es")) {
             LanguageFiles.Loaded<T> loaded=LanguageFiles.load(directory,code,parser);
             require(loaded.messages.getString("messages.access-denied").equals(MessageCatalog.defaults(code).getString("messages.access-denied")));
-            require(loaded.messages.getStringList("messages.help").stream().anyMatch(line->line.contains("/cg") && line.contains("doctor")));cases++;
+            require(loaded.messages.getString("help.doctor").equals(MessageCatalog.defaults(code).getString("help.doctor")));cases++;
         }
         Path file=directory.resolve("translation/de.yml");String custom="messages:\n  vpn-block: Eigener Text %NAME%\n";
         Files.write(file,custom.getBytes(StandardCharsets.UTF_8));LanguageFiles.Loaded<T> loaded=LanguageFiles.load(directory,"de",parser);
         require(loaded.messages.getString("messages.vpn-block").equals("Eigener Text %NAME%"));
-        require(loaded.messages.getString("webhook.title-deny").contains("abgelehnt"));require(new String(Files.readAllBytes(file),StandardCharsets.UTF_8).equals(custom));cases++;
-        Files.write(file,"messages:\n  help: 17\n".getBytes(StandardCharsets.UTF_8));
+        require(loaded.messages.getString("webhook.title-deny").equals(MessageCatalog.defaults("de").getString("webhook.title-deny")));require(new String(Files.readAllBytes(file),StandardCharsets.UTF_8).equals(custom));cases++;
+        Files.write(file,"messages:\n  vpn-block: 17\n".getBytes(StandardCharsets.UTF_8));
         try {LanguageFiles.load(directory,"de",parser);throw new AssertionError("Invalid type accepted");}catch(IllegalArgumentException expected){cases++;}
         Files.write(file,"messages: [invalid: yaml\n".getBytes(StandardCharsets.UTF_8));
         try {LanguageFiles.load(directory,"de",parser);throw new AssertionError("Invalid YAML accepted");}catch(IllegalArgumentException expected){cases++;}

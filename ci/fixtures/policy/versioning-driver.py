@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Owned synthetic policy/replay qualification on four pinned runtimes; no live accounts or telemetry."""
 import argparse, concurrent.futures, copy, hashlib, json, os, re, socket, subprocess, time, zipfile
+import policy_version_runtime_cases
 from policy_version_runtime_cases import run_versions, restart_process
+# This driver qualifies the PR #77 artifact (6 Oct), which predates the loopback skip (#98, 25 Oct): its synthetic
+# players log in from loopback and its fixture provider accepts only 127.0.0.1.
+policy_version_runtime_cases.PLAYER = '127.0.0.1'
 from pathlib import Path
 import yaml
 from release_velocity_test import ROOT, JAVA, PROXY, PROXY_SHA, login
@@ -83,11 +87,11 @@ def main():
         else:
             reservation=socket.socket();reservation.bind(('127.0.0.1',0))
             runtime=Proxy(work/'proxy',artifact,settings,addon=addon,reserved_backend_port=reservation.getsockname()[1])
-        runtime.ready();runtime.command('cg reload','Config has been reloaded!')
+        runtime.ready();runtime.command('cg reload','Reloaded config.yml and the messages.')
         if backend:clients=Clients(runtime)
         def state():return {k:int(v) for k,v in re.findall(r'(calls|geoCalls|actions|admissionCalls)=(\d+)',runtime.command('fixture-policy status','POLICY_STATUS'))}
         def configure():
-            runtime.write(settings);runtime.command('cg reload','Config has been reloaded!')
+            runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.')
         def connect(name,expected,reason):
             start=len(runtime.transcript)
             if backend:
@@ -131,7 +135,7 @@ def main():
             assert after['calls']==before['calls']+1 and after['geoCalls']==before['geoCalls'] and after['actions']==before['actions']
             runtime.command('cg policy shadow status','Shadow ACTIVE: compared 1; changed outcomes: 1;')
             result['cases'].append('candidate_denial_never_kicks_or_adds_actions_to_actual_allowed_login')
-            settings['operation']['mode']='INVALID';runtime.write(settings);runtime.command('cg reload','Reload rejected; active settings preserved.')
+            settings['operation']['mode']='INVALID';runtime.write(settings);runtime.command('cg reload','Reload refused; the current settings stay active.')
             before=state();connect('CGShadowBad','ALLOW','FLAG_ALLOWED');assert state()['actions']==before['actions']
             runtime.command('cg policy shadow status','Shadow ACTIVE: compared 2; changed outcomes: 2;')
             result['cases'].append('invalid_reload_preserves_active_shadow_and_live_policy')
@@ -156,7 +160,7 @@ def main():
         connect('CGPolicyWhite','ALLOW','CHECKS_COMPLETE');result['cases'].append('real_geo_whitelist_allows_listed_country')
         settings['behavior']['geo']['list']=[];configure();runtime.command('fixture-policy geo','POLICY_STATUS')
         connect('CGPolicyEmpty','not allowed','GEO_FLAG');result['cases'].append('real_empty_geo_whitelist_blocks_known_country')
-        settings['behavior']['geo']['list']=['de'];runtime.write(settings);runtime.command('cg reload','Reload rejected; active settings preserved.')
+        settings['behavior']['geo']['list']=['de'];runtime.write(settings);runtime.command('cg reload','Reload refused; the current settings stay active.')
         connect('CGPolicyInvalid','not allowed','GEO_FLAG');result['cases'].append('invalid_country_draft_preserves_actual_active_policy')
         settings['behavior']['geo']['list']=[];settings['behavior']['geo']['type']='BLACKLIST'
         settings['behavior']['vpn']['exemptions']=['127.0.0.1'];configure();runtime.command('fixture-policy geo','POLICY_STATUS')
@@ -168,17 +172,17 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             future=pool.submit(pending_connect)
             wait_until(runtime,lambda:any('POLICY_GEO_WAITING' in line for line in runtime.transcript[start:]))
-            runtime.command('cg deny add 127.0.0.1 vpn 5m Synthetic late deny','Stored rule-')
+            runtime.command('cg deny add 127.0.0.1 vpn 5m Synthetic late deny','Refusing 127.0.0.1 from now on')
             runtime.command('fixture-policy release','POLICY_STATUS')
-            if backend:assert 'access policy' in clients.denial('CGPolicyLate')
-            else:assert 'access policy' in future.result(timeout=10)
+            if backend:assert 'A rule of this server' in clients.denial('CGPolicyLate')
+            else:assert 'A rule of this server' in future.result(timeout=10)
         records=wait_until(runtime,lambda:[line for line in runtime.transcript[start:] if 'POLICY_OBS ' in line])
         assert len(records)==1 and 'reason=ACCESS_RULE' in records[0] and 'vpn=EXEMPT' in records[0],records
         result['cases'].append('deny_added_during_pending_geo_overrides_prior_vpn_exemption')
         # Each suite starts from the native decision fields and legacy rules.
         # Removing the stock late-DENY preserves its completed proof above.
         for rule in json.loads((data.parent/'access-rules.json').read_text()):
-            runtime.command('cg '+rule['effect'].lower()+' remove '+rule['id'],'Rule removed.')
+            runtime.command('cg '+rule['effect'].lower()+' remove '+rule['id'],'Removed the')
         settings.clear();settings.update(original_settings);configure()
         runtime.command('fixture-policy positive','POLICY_STATUS')
         def restart():
@@ -188,7 +192,7 @@ def main():
             restart_process(runtime,work)
             # Native addons register after CG's initial settings preparation.
             # Select their real handles before the post-restart login.
-            runtime.command('cg reload','Config has been reloaded!')
+            runtime.command('cg reload','Reloaded config.yml and the messages.')
             if backend:clients=Clients(runtime)
         def version_pending(name):
             if backend:

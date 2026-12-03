@@ -17,7 +17,7 @@ public final class MigrationCommands {
     private MigrationCommands() { }
     public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> reply, boolean console) {
         if (args.length == 0 || !args[0].equalsIgnoreCase("migrate")) return false;
-        if (!permission.test("connectionguard.command.migrate")) { reply.accept(ConnectionGuard.getMessages().getString("ops.permission")); return true; }
+        if (!permission.test("connectionguard.command.migrate")) { reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())); return true; }
         if (ConnectionGuard.getActiveDraft() == null || ConnectionGuard.getActiveDraft().dataPath == null) { reply.accept("Migration unavailable: no active plugin data directory."); return true; }
         Path directory = ConnectionGuard.getActiveDraft().dataPath;
         if (args.length == 3 && args[1].equalsIgnoreCase("preview") && CompetitorMigration.SOURCES.contains(args[2].toLowerCase(Locale.ROOT))) {

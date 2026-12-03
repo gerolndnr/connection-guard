@@ -24,8 +24,8 @@ class WebhookPayloadTest {
         Source source=new Source("fixture",Scope.VPN,DetectionObservation.positive(metadata),7,true,true);
         JsonObject value=payload(event(Outcome.ALLOW,Reason.FLAG_ALLOWED,Mode.ENFORCE,EnumSet.of(Flag.VPN),Collections.singletonList(source),Collections.emptyList()),false);
         String json=value.toString();
-        assertTrue(json.contains("connection allowed"));assertTrue(json.contains("FLAG_ALLOWED"));assertTrue(json.contains("79.999"));
-        assertTrue(json.contains("cached: true"));assertTrue(json.contains("confidence: UNKNOWN"));assertTrue(json.contains("configured minimum: 2"));
+        assertTrue(json.contains("Login let in"));assertTrue(json.contains("FLAG_ALLOWED"));assertTrue(json.contains("79.999"));
+        assertTrue(json.contains("from cache: true"));assertTrue(json.contains("confidence: UNKNOWN"));assertTrue(json.contains("(needed: 2)"));
         for(String hidden:Arrays.asList("192.0.2.55",PRIVATE_UUID.toString(),"synthetic-private-isp","synthetic-private-operator"))assertFalse(json.contains(hidden));
         assertEquals(0,value.getAsJsonObject("allowed_mentions").getAsJsonArray("parse").size());
         assertFalse(value.has("content"));assertEquals(1,value.getAsJsonArray("embeds").size());
@@ -33,7 +33,7 @@ class WebhookPayloadTest {
     @Test void addressRequiresExplicitOptInAndDoesNotAddUuid() {
         JsonObject value=payload(event(Outcome.DENY,Reason.LOOKUP_UNAVAILABLE,Mode.ENFORCE,Collections.emptySet(),Collections.emptyList(),Collections.emptyList()),true);
         assertTrue(value.toString().contains("192.0.2.55"));assertFalse(value.toString().contains(PRIVATE_UUID.toString()));
-        assertTrue(value.toString().contains("connection denied"));
+        assertTrue(value.toString().contains("Login refused"));
     }
     @Test void playerRequiresExplicitOptInAndIsShownLiterally() {
         DecisionObservation denied=event(Outcome.DENY,Reason.ACCESS_RULE,Mode.ENFORCE,EnumSet.of(Flag.ACCESS_POLICY),Collections.emptyList(),
@@ -41,13 +41,13 @@ class WebhookPayloadTest {
         WebhookContext context=WebhookContext.EMPTY.withPlayerName("__Fixture_*User*__ @everyone");
         String hidden=new Gson().toJson(CGWebHookRequest.embedded(denied,EnumSet.of(Scope.VPN),false,false,2,
                 com.github.gerolndnr.connectionguard.core.messages.MessageCatalog.defaults("en"),context));
-        assertFalse(hidden.contains("Fixture"));assertFalse(hidden.contains(PRIVATE_UUID.toString()));assertTrue(hidden.contains("player name/UUID omitted"));
+        assertFalse(hidden.contains("Fixture"));assertFalse(hidden.contains(PRIVATE_UUID.toString()));assertTrue(hidden.contains("player name and UUID hidden"));
         JsonObject shown=JsonParser.parseString(new Gson().toJson(CGWebHookRequest.embedded(denied,EnumSet.of(Scope.VPN),false,true,2,
                 com.github.gerolndnr.connectionguard.core.messages.MessageCatalog.defaults("en"),context))).getAsJsonObject();
         JsonObject embed=shown.getAsJsonArray("embeds").get(0).getAsJsonObject();JsonObject player=embed.getAsJsonArray("fields").get(1).getAsJsonObject();
-        assertEquals("Player (explicit opt-in)",player.get("name").getAsString());
-        assertEquals("Reported name: \\_\\_Fixture\\_\\*User\\*\\_\\_ \\@everyone\nTrusted UUID: "+PRIVATE_UUID,player.get("value").getAsString());
-        assertTrue(embed.getAsJsonObject("footer").get("text").getAsString().contains("player name/UUID included by opt-in"));
+        assertEquals("Player",player.get("name").getAsString());
+        assertEquals("Name: \\_\\_Fixture\\_\\*User\\*\\_\\_ \\@everyone\nUUID: "+PRIVATE_UUID,player.get("value").getAsString());
+        assertTrue(embed.getAsJsonObject("footer").get("text").getAsString().contains("player name and UUID included"));
         assertFalse(shown.toString().contains("192.0.2.55"));assertEquals(0,shown.getAsJsonObject("allowed_mentions").getAsJsonArray("parse").size());
     }
     @Test void includedPlayerWithoutCapturedFactsStaysUnknown() {
@@ -55,13 +55,13 @@ class WebhookPayloadTest {
                 "192.0.2.55",Outcome.DENY,Reason.ACCESS_RULE,Check.NOT_CHECKED,Check.NOT_CHECKED,1000,3,false,EnumSet.of(Flag.ACCESS_POLICY),Collections.emptyList(),Collections.emptyList());
         String fields=new Gson().toJson(CGWebHookRequest.embedded(lost,EnumSet.of(Scope.VPN),false,true,2,
                 com.github.gerolndnr.connectionguard.core.messages.MessageCatalog.defaults("de"),WebhookContext.EMPTY));
-        assertTrue(fields.contains("Gemeldeter Name: UNKNOWN\\nVertrauenswürdige UUID: UNKNOWN"));
+        assertTrue(fields.contains("Name: UNKNOWN\\nUUID: UNKNOWN"));
     }
     @Test void unknownSourceIsNeverRenderedAsKnownNegativeOrZero() {
         Source source=new Source("fixture",Scope.VPN,DetectionObservation.unknown(DetectionObservation.Reason.BUDGET_EXHAUSTED),0,true,false);
         String fields=fields(payload(event(Outcome.ALLOW,Reason.UNKNOWN_ALLOWED,Mode.ENFORCE,Collections.emptySet(),Collections.singletonList(source),Collections.emptyList()),false));
-        assertTrue(fields.contains("UNKNOWN / BUDGET_EXHAUSTED"));assertTrue(fields.contains("Types: UNKNOWN"));assertTrue(fields.contains("Risk (source value): UNKNOWN"));
-        assertTrue(fields.contains("Positive: 0 / negative: 0 / unknown: 1"));
+        assertTrue(fields.contains("UNKNOWN / BUDGET_EXHAUSTED"));assertTrue(fields.contains("Found: UNKNOWN"));assertTrue(fields.contains("Risk score: UNKNOWN"));
+        assertTrue(fields.contains("Found it: 0 / clean: 0 / no answer: 1"));
     }
     @Test void maximumFactsFitDiscordBoundsAndDescribeOmissionsWithoutTruncatingRisk() {
         char[] id=new char[100];Arrays.fill(id,'x');char[] digits=new char[126];Arrays.fill(digits,'9');
@@ -74,8 +74,8 @@ class WebhookPayloadTest {
         int length=embed.get("title").getAsString().length()+embed.get("description").getAsString().length()+embed.getAsJsonObject("footer").get("text").getAsString().length();
         assertTrue(fields.size()<=25);
         for(JsonElement field:fields){String name=field.getAsJsonObject().get("name").getAsString(),text=field.getAsJsonObject().get("value").getAsString();assertTrue(name.length()<=256);assertTrue(text.length()<=1024);length+=name.length()+text.length();}
-        assertTrue(length<=6000);assertTrue(value.toString().contains("Sources shown: 8/17"));
-        assertTrue(fields.toString().contains(risk.toString()));assertTrue(fields.toString().contains("rule1025"));assertTrue(fields.toString().contains("/1026 relevant rules"));
+        assertTrue(length<=6000);assertTrue(value.toString().contains("Sources shown: 8 of 17"));
+        assertTrue(fields.toString().contains(risk.toString()));assertTrue(fields.toString().contains("rule1025"));assertTrue(fields.toString().contains(" of 1026 rules"));
     }
     @Test void textCompatibilitySuppressesMentionsAndBoundsUnicodeWithoutBrokenSurrogates() {
         char[] content=new char[2100];Arrays.fill(content,'x');

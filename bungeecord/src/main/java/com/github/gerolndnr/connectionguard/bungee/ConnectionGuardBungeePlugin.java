@@ -87,6 +87,8 @@ public class ConnectionGuardBungeePlugin extends Plugin {
         languageFile = selectedMessages.file.toFile();
         languageConfig = selectedMessages.document;
 
+        // A one-time download of a database driver is no news; failures are still logged.
+        libraryManager.setLogLevel(net.byteflux.libby.logging.LogLevel.WARN);
         libraryManager.addMavenCentral();
         com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(id -> {
             if (id.equals("h2")) {
@@ -140,24 +142,28 @@ public class ConnectionGuardBungeePlugin extends Plugin {
         ConnectionGuard.applyProviders(draft);
         ConnectionGuard.initializeCache();
         ConnectionGuard.initializeRules(getDataFolder().toPath());
-        com.github.gerolndnr.connectionguard.core.config.OperationModeNotice.show(getDataFolder().toPath(), existingInstallation, draft.settings.observe, ConnectionGuard.getLogger());
-        com.github.gerolndnr.connectionguard.core.config.KeylessProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
-        com.github.gerolndnr.connectionguard.core.config.IntelProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
         ConnectionGuard.startTorRefresh();
         ConnectionGuard.startCoverageReporting();
         // Optional dashboard link: background only, never on the login path.
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setReloadHook(this::reloadAllConfigs);
-        com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setNoticeConsole(notice -> {
-            if (!com.github.gerolndnr.connectionguard.core.cloud.CloudSync.noticeCurrent(notice)) return;
-            java.util.List<String> lines = notice.consoleLines();
-            for (int i = 0; i < lines.size(); i++) {
-                net.md_5.bungee.api.chat.TextComponent line = new net.md_5.bungee.api.chat.TextComponent(lines.get(i));
-                line.setColor(i == 1 ? net.md_5.bungee.api.ChatColor.AQUA : i == 3 || i == 4 ? net.md_5.bungee.api.ChatColor.GREEN : net.md_5.bungee.api.ChatColor.GRAY);
-                if (i == 1 || i == 3) line.setBold(true);
-                if (i == 4) line.setUnderlined(true);
-                getProxy().getConsole().sendMessage(line);
-            }
-        });
+        // Update notices: the signed release list, fetched over connections the proxy already makes; nothing installs on its own.
+        com.github.gerolndnr.connectionguard.core.update.Updates.start(new com.github.gerolndnr.connectionguard.core.update.Updates.Platform(
+                getDataFolder().toPath(), path -> getConfig().get(path, null),
+                com.github.gerolndnr.connectionguard.core.update.UpdateInstaller.shutdownSwap(getFile() == null ? null : getFile().toPath()),
+                getDescription().getVersion(), com.github.gerolndnr.connectionguard.core.update.Updates.Role.PROXY, ConnectionGuard.getLogger()));
+        // The console's first impression: one block on a new installation, one status line afterwards.
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.begin(
+                com.github.gerolndnr.connectionguard.core.startup.StartupConsole.Facts.of(getDescription().getVersion(), !existingInstallation, draft),
+                ConnectionGuard.getMessages(), lines -> {
+                    for (com.github.gerolndnr.connectionguard.core.startup.ConsoleLine line : lines) {
+                        if (line.spans.isEmpty()) getProxy().getConsole().sendMessage(new net.md_5.bungee.api.chat.TextComponent(""));
+                        else getProxy().getConsole().sendMessage(net.md_5.bungee.api.chat.TextComponent.fromLegacyText(line.legacy()));
+                    }
+                });
+        // After the console began: these upgrade notes print once under its status line.
+        com.github.gerolndnr.connectionguard.core.config.OperationModeNotice.show(getDataFolder().toPath(), existingInstallation, draft.settings.observe, ConnectionGuard.getLogger());
+        com.github.gerolndnr.connectionguard.core.config.KeylessProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
+        com.github.gerolndnr.connectionguard.core.config.IntelProviderNotice.show(getDataFolder().toPath(), existingInstallation, ConnectionGuard.getLogger());
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.start(getDataFolder().toPath(), path -> getConfig().get(path, null), com.github.gerolndnr.connectionguard.api.v1.DecisionObservation.Platform.BUNGEE,
                 getProxy().getName() + " " + getProxy().getVersion(), getDescription().getVersion(), getLogger());
 
@@ -165,21 +171,29 @@ public class ConnectionGuardBungeePlugin extends Plugin {
         // 7. Register bungeecord listener and commands
         getProxy().getPluginManager().registerListener(this, new ConnectionGuardBungeeListener());
         getProxy().getPluginManager().registerListener(this, new com.github.gerolndnr.connectionguard.bungee.listener.CloudDashboardNoticeListener());
-        com.github.gerolndnr.connectionguard.bungee.listener.AccountIntelligenceListener.install(getProxy());
-        getProxy().getPluginManager().registerListener(this, new com.github.gerolndnr.connectionguard.bungee.listener.AccountIntelligenceListener());
+        getProxy().getPluginManager().registerListener(this, new com.github.gerolndnr.connectionguard.bungee.listener.UpdateNoticeListener());
+        com.github.gerolndnr.connectionguard.bungee.listener.PlayerIntelligenceListener.install(getProxy());
+        getProxy().getPluginManager().registerListener(this, new com.github.gerolndnr.connectionguard.bungee.listener.PlayerIntelligenceListener());
+        com.github.gerolndnr.connectionguard.bungee.listener.BanPluginListeners.install(this, getLogger());
 
         getProxy().getPluginManager().registerCommand(this, new ConnectionGuardBungeeCommand());
 
         new Metrics(this, 22912);
+        // After the proxy's own startup lines: the block is the last thing an operator sees.
+        getProxy().getScheduler().schedule(this, com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready, 1, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     @Override
     public void onDisable() {
         if (!librariesReady) return;
         librariesReady = false;
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.shutdown();
+        com.github.gerolndnr.connectionguard.bungee.listener.BanPluginListeners.uninstall();
         ConnectionGuard.shutdown();
         com.github.gerolndnr.connectionguard.core.webhook.CGWebHookHelper.shutdown();
         ConnectionGuard.closeCache();
+        // Last: a prepared update replaces this JAR only after everything else has stopped.
+        com.github.gerolndnr.connectionguard.core.update.Updates.shutdown();
     }
 
     private static final class PluginLibraries extends BungeeLibraryManager {
@@ -205,7 +219,9 @@ public class ConnectionGuardBungeePlugin extends Plugin {
                 ProviderConfiguration draft = new ProviderConfiguration(path -> next.get(path, null), new ArrayList<>(next.getSection("provider.vpn").getKeys()), getDataFolder().toPath(), selectedMessages.messages);
                 synchronized (ConnectionGuard.class) {
                     com.github.gerolndnr.connectionguard.core.cloud.CloudSync.validateReloadActivation();
+                    com.github.gerolndnr.connectionguard.core.update.Updates.validate(path -> next.get(path, null));
                     ConnectionGuard.applyProviders(draft);
+                    com.github.gerolndnr.connectionguard.core.update.Updates.reload(path -> next.get(path, null));
                     config = next;
                     languageFile = selectedMessages.file.toFile();
                     languageConfig = selectedMessages.document;

@@ -56,20 +56,23 @@ ProxyCheck and use the operator's retained key/local quota.
 
 ## Lookup contract
 
-`provider.vpn-failover.enabled: true` enables sequential failover for **all selected
+`provider.vpn-failover.enabled: true` enables ordered failover for **all selected
 VPN sources**: anonymous or keyed ProxyCheck, IPHub, VPNAPI, IPQualityScore,
 Blackbox, ip-check.net, zowi, IPQuery, IP-API, custom HTTP providers and explicitly selected API extensions.
 It is enabled by default even in existing files without a strategy selection.
 It does not enable extra sources, replace keys, change an existing ENFORCE/OBSERVE
 mode, or rewrite the file.
 
-The first concrete voting POSITIVE or NEGATIVE answer stops the chain. UNKNOWN,
+The first concrete voting POSITIVE or NEGATIVE answer in provider order decides. UNKNOWN,
 quota exhaustion, open circuits, 429, transport errors and invalid/incomplete
 answers advance to the next source within the same original whole-login deadline.
 Non-voting enrichment cannot supply a threshold vote or terminate the chain.
-A locally skipped source receives no IP. A failed network attempt can disclose the
-IP to another source; this is one request at a time, not guaranteed one recipient
-in the presence of failures. No consensus is requested while the chain is active.
+A locally skipped source receives no IP. With `provider.vpn-failover.hedge-ms`
+(300 in new files, 0 when missing), the next network request can start before the
+earlier one finishes. Its answer is held until earlier providers give no usable
+verdict, so a faster fallback cannot overrule the preferred provider. With `0`,
+requests run one at a time. An overlapping or failed request can disclose the IP
+to more than one enabled source. No consensus is requested while the chain is active.
 
 ```yaml
 provider:
@@ -89,7 +92,7 @@ extension IDs such as `extension.owned`. Unlisted enabled sources remain fallbac
 disabled sources are never activated by this list. Local observations still precede
 APIs and IP-API remains last. Duplicate, unknown or invalid IDs reject the complete
 reload draft. Each source retains its own configured budgets when reordered.
-Changing the order or mode changes the fact-cache namespace.
+Changing the order, mode or active hedge delay changes the fact-cache namespace.
 
 To restore the previous **parallel voting** behavior, change just:
 
@@ -102,7 +105,7 @@ required-positive-flags: 2 # use your previous value, normally 1
 
 The existing provider selections and configured quorum remain stored. In the chain,
 the effective quorum is 1; a stored higher quorum produces a diagnostic notice and
-applies again when the chain is disabled. `/cg doctor` reports the active mode,
+applies again when the chain is disabled. `/cg doctor full` reports the active mode,
 effective threshold, order and maximum attempts. The 0.6.1 dashboard contract can switch sequential failover off before
 using a multi-provider quorum, edit the partial order and adjust the maximum
 attempts. Existing per-source limits remain local. [Managed paths and gating](CLOUD.md#061-provider-order-from-the-dashboard).
@@ -204,7 +207,7 @@ background downloads for controlled tests or fully offline deployments.
 ## Failure visibility and recovery
 
 Console warnings name the provider and typed failure, without IPs, keys or URLs.
-`/cg doctor` includes provider counters, local quota estimates and circuit state;
+`/cg doctor full` includes provider counters, local quota estimates and circuit state;
 the existing Cloud `last_reason`/`paused` fields carry the same facts without new
 personal data or new enum values. Local counters are not the provider account's
 remaining balance. Circuits honor `lookup.circuit.pause-ms` (the unchanged
@@ -245,7 +248,7 @@ CG-denied login, and `/cg explain` do not increment it. An incomplete consensus
 without a conclusive result is counted. One login contributes once, with the
 first failed voting source's reason; coalescing does not collapse login counts.
 
-`/cg doctor` and `/cg cloud status` show `uncheckedAllowed`, the current summary
+`/cg doctor full` and `/cg cloud status` show `uncheckedAllowed`, the current summary
 window and cumulative reasons. Every five minutes the console warns with the
 window's count and reasons; zero windows stay quiet. Shutdown reports a final
 partial window. Reload retains the counters. No IP, UUID, name or key is kept.

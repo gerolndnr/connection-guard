@@ -103,7 +103,7 @@ class PolicyObservationCaptureTest {
         List<String> denied = new ArrayList<>();
         OperationsCommands.handle(new String[]{"policy", "capture", "start"},
                 permission -> permission.equals("connectionguard.command.policy"), denied::add);
-        assertEquals(Collections.singletonList(ConnectionGuard.getMessages().getString("ops.permission")), denied);
+        assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())), denied);
         assertFalse(Files.exists(directory.resolve("policy")));
 
         command("policy", "capture", "start", "5m"); evaluate(null, false, false, false); command("policy", "capture", "stop");

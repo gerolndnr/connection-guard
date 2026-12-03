@@ -21,6 +21,10 @@ ENTRYPOINTS = {
 MAJORS = {"core": 52, "spigot": 52, "bungee": 52, "velocity": 61}
 
 
+def release_number(version):
+    """MAJOR.MINOR.PATCH of a release, pre-release (-beta.N, -rc.N) or development (-SNAPSHOT) version."""
+    return tuple(map(int, re.match(r"[0-9]+\.[0-9]+\.[0-9]+", version).group().split(".")))
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -30,6 +34,24 @@ def yaml_scalar(text, field):
     match = re.search(r"^" + re.escape(field) + r":\s*([^\r\n]+)$", text, re.MULTILINE)
     require(match is not None, f"Missing YAML field: {field}")
     return match.group(1).strip().strip("'\"")
+
+
+def require_loadable_descriptor(text, descriptor):
+    """Paper/Spigot/BungeeCord refuse the whole plugin when its descriptor is not valid YAML."""
+    for number, line in enumerate(text.splitlines(), 1):
+        # A plain (unquoted) value must not contain ": " (YAML: "mapping values are not allowed here").
+        match = re.match(r"^\s*(?:- )?[A-Za-z0-9_.-]+:\s+(.+)$", line)
+        value = match.group(1).split(" #")[0] if match else ""
+        require(not value or value[0] in "'\"|>[{&*!" or ": " not in value,
+                f"{descriptor} line {number}: quote the value, an unquoted ': ' makes the descriptor invalid YAML")
+    try:
+        import yaml
+    except ImportError:
+        return
+    try:
+        require(isinstance(yaml.safe_load(text), dict), f"{descriptor} is not a YAML mapping")
+    except yaml.YAMLError as invalid:
+        raise ValueError(f"{descriptor} is not valid YAML: {invalid}") from None
 
 
 def verify(artifact, version):
@@ -49,13 +71,14 @@ def verify(artifact, version):
             require(main.replace(".", "/") + ".class" in names, f"Missing {platform} entrypoint: {main}")
         for descriptor, platform in (("plugin.yml", "spigot"), ("bungee.yml", "bungee")):
             text = jar.read(descriptor).decode("utf-8")
+            require_loadable_descriptor(text, descriptor)
             require(yaml_scalar(text, "version") == version, f"Wrong or unexpanded version in {descriptor}")
             require(yaml_scalar(text, "main") == ENTRYPOINTS[platform], f"Wrong entrypoint in {descriptor}")
         velocity = json.loads(jar.read("velocity-plugin.json"))
         require(velocity.get("id") == "connection-guard", "Wrong Velocity plugin ID.")
         require(velocity.get("main") == ENTRYPOINTS["velocity"], "Wrong Velocity entrypoint.")
         require(velocity.get("version") == version, "Velocity version differs from the Gradle project version.")
-        if tuple(map(int, version.removesuffix("-SNAPSHOT").split("."))) >= (0, 5, 2):
+        if release_number(version) >= (0, 5, 2):
             for shared_type in ("ProxyCheckClient", "ProxyCheckClient$Flight"):
                 entry = PACKAGE.replace(".", "/") + "/core/http/" + shared_type + ".class"
                 require(names.count(entry) == 1, "Missing or duplicate shared ProxyCheck response runtime type.")
@@ -78,7 +101,7 @@ def verify(artifact, version):
             require(jar.read("policy/examples.json") == (ROOT / "core/src/main/resources/policy/examples.json").read_bytes(),
                     "Bundled policy examples differ from the checked source.")
 
-        if tuple(map(int, version.removesuffix("-SNAPSHOT").split("."))) >= (0, 6, 1):
+        if release_number(version) >= (0, 6, 1):
             for api_type in ("config/ApiLookupPolicy", "config/ApiLookupPolicy$Mode", "lookup/ApiLookupBudget", "lookup/ApiLookupBudget$View", "commands/ProfileCommands"):
                 entry = PACKAGE.replace(".", "/") + "/core/" + api_type + ".class"
                 require(names.count(entry) == 1, f"Missing or duplicate API profile type: {api_type}")
@@ -112,7 +135,8 @@ def verify(artifact, version):
             require(not any(name.startswith(prefix) and name.endswith(".class") for name in names),
                     f"Server-provided API was bundled into the plugin: {prefix}")
         library_prefix = PACKAGE.replace(".", "/") + "/libs/"
-        for sdk in ("org/geysermc/floodgate/", "net/luckperms/", "space/arim/libertybans/", "space/arim/omnibus/", "net/elytrium/limboapi/"):
+        for sdk in ("org/geysermc/floodgate/", "net/luckperms/", "space/arim/libertybans/", "space/arim/omnibus/", "net/elytrium/limboapi/",
+                    "litebans/", "me/leoko/advancedban/", "me/confuser/banmanager/"):
             for prefix in (sdk, library_prefix + sdk):
                 require(not any(name.startswith(prefix) and name.endswith(".class") for name in names),
                         f"Optional native SDK must be provided by its installed plugin: {prefix}")
@@ -138,7 +162,7 @@ def verify(artifact, version):
                     f"Missing or duplicate bStats runtime dependency: {dependency}")
         require(not any(name.startswith("org/bstats/") and name.endswith(".class") for name in names),
                 "bStats runtime dependency was not relocated.")
-        if tuple(map(int, version.removesuffix("-SNAPSHOT").split("."))) >= (0,6,1):
+        if release_number(version) >= (0,6,1):
             for dependency in ("YamlDocument", "settings/general/GeneralSettings", "libs/org/snakeyaml/engine/v2/api/Load"):
                 entry=library_prefix+"dev/dejvokep/boostedyaml/"+dependency+".class"
                 require(names.count(entry)==1, "Missing or duplicate bundled Velocity YAML dependency: "+dependency)

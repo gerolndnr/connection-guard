@@ -15,6 +15,11 @@ the missing base dependency and passed a real Paper enable/reload/player-join te
   in copies of the actual built JAR. Each broken copy must be rejected. It also
   checks missing platforms, stale artifact/source/version, failed startup/reload/
   shutdown, changed logs, wrong runtimes and escaping evidence paths.
+- `python3 ci/messages.py check` fails when `translation/<lang>.yml` differs from
+  the catalogs (regenerate with `render`) or when a default text of a released
+  version is missing from `translation/history/` (regenerate with `history`,
+  which needs the release tags and PyYAML). Without the history, an operator file
+  of that release would keep the old text as if the operator had written it.
 - The Build workflow starts the exact combined JAR alone on pinned Velocity
   3.4.0 build 566 / Java 21 in a new directory. It executes `cg help`, `cg reload`
   and shutdown; startup/linkage errors and timeouts fail the job. Logs survive

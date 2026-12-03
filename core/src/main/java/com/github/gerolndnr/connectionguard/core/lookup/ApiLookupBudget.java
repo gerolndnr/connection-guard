@@ -34,7 +34,7 @@ public final class ApiLookupBudget {
     public synchronized boolean claimAlert() {
         long now = clock.getAsLong(); roll(now);
         if (limit == 0 || reserved < limit || now < nextAlert) return false;
-        nextAlert = now + 30_000; return true;
+        nextAlert = Long.MAX_VALUE; return true; // once a day: the day roll resets it
     }
     public synchronized View snapshot() { roll(clock.getAsLong()); return new View(day, reserved, denied, limit); }
     public synchronized void reset() { day = null; roll(clock.getAsLong()); limit = 0; }

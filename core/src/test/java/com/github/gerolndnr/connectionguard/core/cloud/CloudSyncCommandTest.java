@@ -35,8 +35,9 @@ class CloudSyncCommandTest {
     private volatile CountDownLatch entered, release;
 
     @BeforeEach void before() throws Exception {
+        CloudSync.newInstallDelaySeconds = 3600; // tests drive every sync themselves
         CloudSync.stop(); CloudSync.resetManualSyncForTest(); CloudSync.resetErrorReportsForTest();
-        CloudSync.setNoticeConsole(null); CloudSync.setReloadHook(null); DecisionObservers.closeAll();
+        CloudSync.setConsole(null); CloudSync.setReloadHook(null); DecisionObservers.closeAll();
         ConnectionGuard.applySettings(GuardSettings.defaults());
         server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         handlers = Executors.newCachedThreadPool(); server.setExecutor(handlers);
@@ -57,6 +58,7 @@ class CloudSyncCommandTest {
         response = linked("null",60);
     }
     @AfterEach void after() throws Exception {
+        CloudSync.newInstallDelaySeconds = 1;
         CloudSync.stop(); if (release != null) release.countDown();
         CloudSync.setReloadHook(null);server.stop(0);handlers.shutdownNow();
         assertTrue(handlers.awaitTermination(3,TimeUnit.SECONDS));DecisionObservers.closeAll();CloudSync.resetManualSyncForTest();
@@ -94,7 +96,7 @@ class CloudSyncCommandTest {
     }
     @Test void permissionDeniedNeverRequestsASync() throws Exception {
         linkedStart();List<String> replies=new ArrayList<>();CloudCommands.handle(new String[]{"cloud","sync"},p->false,replies::add);
-        assertEquals(Collections.singletonList(ConnectionGuard.getMessages().getString("ops.permission")),replies);assertEquals(0,requests.get());
+        assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())),replies);assertEquals(0,requests.get());
     }
     @Test void sharedCooldownRejectsDifferentCallersAndSurvivesReload() throws Exception {
         linkedStart();CloudSync.SyncRequest first=CloudSync.requestSync();assertEquals("Up to date (settings v0).",finish(first));received();
@@ -165,7 +167,7 @@ class CloudSyncCommandTest {
     @Test void translatedCommandMessagesAndHelpUseAllBundledLocales() {
         for(String locale:Arrays.asList("en","de","es")) {
             MessageCatalog m=MessageCatalog.defaults(locale);assertTrue(m.text("cloud.sync-applied",7).contains("7"));
-            assertTrue(m.text("cloud.sync-wait",10).contains("10"));assertTrue(m.getStringList("messages.help").stream().anyMatch(l->l.contains("sync | settings")));
+            assertTrue(m.text("cloud.sync-wait",10).contains("10"));assertFalse(m.getString("help.cloud").isEmpty());
         }
     }
 }

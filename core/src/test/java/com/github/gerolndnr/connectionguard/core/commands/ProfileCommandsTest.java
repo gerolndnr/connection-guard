@@ -20,7 +20,7 @@ class ProfileCommandsTest {
     }
     @Test void permissionAndInvalidInputProduceNoOverlay() {
         List<String> denied=new ArrayList<>();assertTrue(ProfileCommands.handle(new String[]{"profile","show","local-only"},p->false,denied::add));
-        assertEquals(Collections.singletonList(ConnectionGuard.getMessages().getString("ops.permission")),denied);
+        assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())),denied);
         for(String[] args:new String[][]{{"profile","show","../../private"},{"profile","show","budgeted-api","0"},
                 {"profile","show","budgeted-api","2147483648"},{"profile","show","observe","1"},{"profile","activate","local-only"}}) {
             List<String> output=command(args);assertEquals(1,output.size());assertEquals(ConnectionGuard.getMessages().getString("ops.profile-usage"),output.get(0));

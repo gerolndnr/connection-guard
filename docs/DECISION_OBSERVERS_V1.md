@@ -74,7 +74,7 @@ Callbacks use two dedicated daemon workers and a queue of 64 jobs. Each selected
 receiver costs one queue job. Full queues drop observations; publishing never uses
 the caller as an overflow worker. Callback exceptions and observation-construction
 failures increment a redacted failure count without changing admission. `/cg stats`
-and `/cg doctor` include registered/selected counts, queued jobs, deliveries, drops
+and `/cg doctor full` include registered/selected counts, queued jobs, deliveries, drops
 and failures. There is no delivery/order guarantee, automatic persistence or replay.
 
 Reload keeps the same pool, discards queued old-generation observations and prevents

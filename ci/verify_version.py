@@ -18,12 +18,13 @@ def verify(repository):
     _, shallow = git('rev-parse', '--is-shallow-repository')
     if shallow != 'false':
         raise ValueError('Version verification requires complete history and release tags.')
-    match = re.search(r'^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+(?:-SNAPSHOT)?)"\s*$',
+    match = re.search(r'^version\s*=\s*"(([0-9]+\.[0-9]+\.[0-9]+)(?:-SNAPSHOT|-(?:beta|rc)\.[0-9]+)?)"\s*$',
                       (repository/'build.gradle.kts').read_text(), re.MULTILINE)
     if match is None:
-        raise ValueError('Use a numeric release version or a numeric -SNAPSHOT development version.')
+        raise ValueError('Use a numeric release version, a -beta.N or -rc.N pre-release, or a numeric -SNAPSHOT development version.')
     version = match.group(1)
-    number = tuple(map(int, version.removesuffix('-SNAPSHOT').split('.')))
+    # A pre-release or development build of X.Y.Z comes before X.Y.Z, so it must have a number no release has.
+    number = tuple(map(int, match.group(2).split('.')))
     _, tags = git('tag', '--list')
     releases = [tag for tag in tags.splitlines() if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', tag)]
     if not releases:
@@ -37,7 +38,7 @@ def verify(repository):
     latest_number = tuple(map(int, latest.split('.')))
     if number < latest_number:
         raise ValueError('Build version '+version+' is older than stable release '+latest+'.')
-    if number == latest_number and (head != latest_commit or version.endswith('-SNAPSHOT')):
+    if number == latest_number and (head != latest_commit or version != match.group(2)):
         raise ValueError('Changed development source must use a new version; '+latest+' already identifies an immutable release.')
     return {'version': version, 'latest_stable_tag': latest, 'latest_stable_commit': latest_commit,
             'source_commit': head, 'latest_stable_is_ancestor': True}

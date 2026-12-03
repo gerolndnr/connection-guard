@@ -39,6 +39,9 @@ jobs:
           python3 ci/verify_version.py
           python3 ci/test_version_policy.py
 
+      - name: Verify message files and the history of released texts
+        run: python3 ci/messages.py check
+
       - name: Verify Gradle wrapper
         run: |
           printf '%s  %s\n' \
@@ -89,7 +92,10 @@ jobs:
           python3 ci/verify_limbo_addon.py
 
       - name: Verify release regression guards
-        run: python3 ci/test_release_gate.py
+        run: |
+          python3 ci/test_release_gate.py
+          python3 ci/release_index.py check
+          python3 ci/test_release_index.py
 
       - name: Exercise runtime library downloads on Java 8
         run: |

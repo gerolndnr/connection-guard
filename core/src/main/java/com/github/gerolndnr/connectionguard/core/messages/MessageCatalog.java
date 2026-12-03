@@ -6,7 +6,10 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.regex.*;
 
-/** Immutable, bounded message draft. Missing operator keys use the selected bundled locale. */
+/**
+ * Immutable, bounded message draft. Missing operator keys use the selected bundled locale, and so do operator values
+ * that are the default text of an earlier release: a text the operator never changed follows the current default.
+ */
 public final class MessageCatalog {
     private static final Pattern TOKENS = Pattern.compile("%[A-Z][A-Z0-9_]*%|\\{[0-9]+\\}");
     private static final Map<String,Map<String,Object>> BUNDLED = loadBundled();
@@ -25,12 +28,14 @@ public final class MessageCatalog {
         String selected=LanguageFiles.selection(language);
         Map<String,Object> fallback=BUNDLED.getOrDefault(selected.toLowerCase(Locale.ROOT),BUNDLED.get("en"));
         Map<String,Object> result=new LinkedHashMap<>(); int total=0;
+        String history=MessageHistory.language(selected);
         for(Map.Entry<String,Object> item:fallback.entrySet()) {
-            Object raw=value.apply(item.getKey()); if(raw==null)raw=item.getValue();
+            Object raw=value.apply(item.getKey());
+            if(raw==null || MessageHistory.released(history,item.getKey(),raw))raw=item.getValue();
             Object valid;
             try { valid=validate(item.getKey(),raw,BUNDLED.get("en").get(item.getKey())); }
             catch(IllegalArgumentException rejected) { throw new InvalidMessage(item.getKey()); }
-            total+=valid instanceof String?((String)valid).length():((List<?>)valid).stream().mapToInt(v->((String)v).length()).sum();
+            total+=((String)valid).length();
             if(total>65536)throw invalid(); result.put(item.getKey(),valid);
         }
         return new MessageCatalog(selected,result);
@@ -39,9 +44,6 @@ public final class MessageCatalog {
     public Set<String> keys() { return messages.keySet(); }
     public String getString(String key) {
         Object value=messages.get(key); if(!(value instanceof String))throw new IllegalArgumentException("Unknown message key."); return (String)value;
-    }
-    @SuppressWarnings("unchecked") public List<String> getStringList(String key) {
-        Object value=messages.get(key); if(!(value instanceof List))throw new IllegalArgumentException("Unknown message list key."); return (List<String>)value;
     }
     /** Replacements are literal, one-pass; argument braces/dollars/backslashes are never interpreted. */
     public String text(String key,Object...args) {
@@ -54,18 +56,15 @@ public final class MessageCatalog {
     public String translate(String english) { return translations.getOrDefault(english,english); }
     private static Object validate(String key,Object raw,Object schema) {
         Set<String> allowed=new HashSet<>();
-        if(schema instanceof String)tokens((String)schema,allowed); else for(Object line:(List<?>)schema)tokens((String)line,allowed);
+        tokens((String)schema,allowed);
         // Historical documented player templates may add supported placeholders absent in defaults.
         if(key.startsWith("messages.vpn-"))allowed.addAll(Arrays.asList("%NAME%","%IP%"));
         if(key.startsWith("messages.geo-"))allowed.addAll(Arrays.asList("%NAME%","%IP%","%COUNTRY%","%CITY%","%ISP%"));
         if(key.equals("messages.vpn-webhook") || key.equals("messages.geo-webhook"))
             allowed.addAll(Arrays.asList("%UUID%","%IS_VPN%","%LOCATION%","%COUNTRY%","%CITY%","%ISP%","%TIME%"));
-        if(key.equals("messages.info.text"))allowed.addAll(Arrays.asList("%INPUT%","%IP%","%IS_VPN%","%CITY%","%COUNTRY%","%ISP%"));
-        if(schema instanceof String) { if(!(raw instanceof String))throw invalid(); validateText(key,(String)raw,allowed); return raw; }
-        if(!(raw instanceof List) || ((List<?>)raw).size()>32)throw invalid();
-        List<String> lines=new ArrayList<>(); for(Object line:(List<?>)raw) {
-            if(!(line instanceof String))throw invalid(); validateText(key,(String)line,allowed); lines.add((String)line); }
-        return Collections.unmodifiableList(lines);
+        if(!(raw instanceof String))throw invalid();
+        validateText(key,(String)raw,allowed);
+        return raw;
     }
     private static void tokens(String value,Set<String> tokens) { Matcher matcher=TOKENS.matcher(value); while(matcher.find())tokens.add(matcher.group()); }
     private static void validateText(String key,String text,Set<String> allowed) {
@@ -78,9 +77,9 @@ public final class MessageCatalog {
     }
     /** A selected message file whose value for one bundled key is unusable (wrong type, length or placeholder). */
     public static final class InvalidMessage extends IllegalArgumentException {
-        InvalidMessage(String key) { super("Message "+key+" in the selected message file is invalid (values redacted); active messages/settings preserved."); }
+        InvalidMessage(String key) { super("The text "+key+" in the message file can't be used: it is empty, too long, not text, or uses a placeholder its default doesn't have. The current messages stay active."); }
     }
-    private static IllegalArgumentException invalid() { return new IllegalArgumentException("Message file is invalid; active messages/settings preserved (values redacted)."); }
+    private static IllegalArgumentException invalid() { return new IllegalArgumentException("The message file can't be used; the current messages stay active."); }
     private static Map<String,Map<String,Object>> loadBundled() {
         Map<String,Map<String,Object>> all=new LinkedHashMap<>();
         for(String locale:Arrays.asList("en","de","es")) {
@@ -90,12 +89,7 @@ public final class MessageCatalog {
                 source.load(new InputStreamReader(stream,StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)));
             } catch(IOException failure) { throw new IllegalStateException("Bundled messages unavailable."); }
             Map<String,Object> values=new TreeMap<>();
-            for(String key:source.stringPropertyNames()) if(!key.matches(".*\\.[0-9]+$"))values.put(key,source.getProperty(key));
-            for(String group:Arrays.asList("messages.help","messages.info.text")) {
-                List<String> lines=new ArrayList<>(); for(int i=0;source.containsKey(group+"."+i);i++)lines.add(source.getProperty(group+"."+i));
-                if(lines.isEmpty())throw new IllegalStateException("Bundled message list unavailable.");
-                values.put(group,Collections.unmodifiableList(lines));
-            }
+            for(String key:source.stringPropertyNames()) values.put(key,source.getProperty(key));
             if(!all.isEmpty() && !all.get("en").keySet().equals(values.keySet()))throw new IllegalStateException("Bundled message schema mismatch.");
             Map<String,Object> english=all.isEmpty()?values:all.get("en");
             for(Map.Entry<String,Object> entry:values.entrySet())validate(entry.getKey(),entry.getValue(),english.get(entry.getKey()));

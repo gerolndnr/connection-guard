@@ -1,204 +1,447 @@
-command:
-  no-permission: '&c¡No tienes permiso para ejecutar este comando!'
-  unknown-subcommand: '&bConnection Guard &7| &7Subcomando desconocido. Usa /cg help para ver los comandos disponibles.'
-  config-reload: '&bConnection Guard &7| &7¡Configuración recargada!'
-  clear:
-    clear-all: '&bConnection Guard &7| &7Se ha vaciado toda la caché.'
-    clear-specific: '&bConnection Guard &7| &7Se han eliminado las entradas de caché de &f%ENTRY%&7.'
-  invalid-argument: '&bConnection Guard &7| &7Indica el nombre o UUID de un jugador conectado, o una dirección IP.'
-  reload-rejected: Recarga rechazada; se conservan los ajustes activos. Revisa config.yml y /cg doctor.
-  reload-reason: 'Motivo: {0}'
-  info-unavailable: Información no disponible (detalles ocultos).
-  clear-unavailable: No se puede vaciar la caché (detalles ocultos).
-  target-invalid: Usa una dirección IP o el nombre/UUID de un jugador conectado.
+# Connection Guard: todos los textos que ven los jugadores y el equipo, en español.
+#
+# Cambia aquí cualquier texto; tus propios textos se conservan en cada actualización. Los textos que nunca
+# cambiaste siguen los nuevos textos por defecto tras una actualización. Para volver al de defecto, borra su línea.
+#
+# Colores: &f blanco, &7 gris, &b turquesa, &e amarillo, &c rojo, &l negrita. \n empieza una línea nueva.
+# Marcadores como %NAME% o {0} los rellena Connection Guard; un texto puede usar los de su texto por defecto.
+
+# Pantallas de expulsión y avisos al equipo
 messages:
-  vpn-allow-hint: 'Pide al equipo una excepción: /cg allow ip <tu IP> vpn <duración>'
-  vpn-block: '&7Tu conexión se ha clasificado como &bVPN&7. &bDesactiva &7la VPN o contacta con el soporte.'
-  vpn-notify: '&bConnection Guard &7| &e%NAME% &7(%IP%) se ha clasificado como &eusuario de VPN&7.'
-  vpn-webhook: '%NAME% (%IP%) se ha clasificado como usuario de VPN al intentar conectarse.'
-  geo-block: '&7Las conexiones desde &b%COUNTRY% &7están &bprohibidas &7en este servidor.'
-  geo-notify: '&bConnection Guard &7| &e%NAME% &7(%IP%) se ha marcado por la &eregla de país &7(&e%COUNTRY%&7, %CITY%).'
-  account-notify: '&bConnection Guard &7| &e%NAME% &7tiene un baneo activo en listas públicas: &e%CATEGORIES% &7(%LISTS%). No es una prueba: /cg account %NAME%'
-  geo-webhook: '%NAME% (%IP%, %ISP%) intentó conectarse desde %CITY%, %COUNTRY%.'
-  info:
-    is-vpn: '&bSí'
-    not-vpn: '&7No'
-    text:
-    - '&bConnection Guard &7| &7Resultado de &b%INPUT%'
-    - '&7IP: &f%IP%&7 (VPN: &f%IS_VPN%&7)'
-    - '&7Ubicación: &f%CITY%&7, &f%COUNTRY%'
-    - '&7ISP: &f%ISP%'
-    unknown: '&eDesconocido (UNKNOWN)'
-  help:
-  - '&bConnection Guard &7| &7Comandos disponibles'
-  - ' &7- /cg &fhelp &7(esta lista)'
-  - ' &7- /cg &freload &7(recargar configuración)'
-  - ' &7- /cg &fclear &7(<&fJugador&7/&fUUID&7/&fIP&7>) (vaciar caché)'
-  - ' &7- /cg &finfo &7<&fJugador&7/&fUUID&7/&fIP&7> (datos de VPN y país)'
-  - ' &7- /cg &fdoctor &7(comprobar configuración y reenvío)'
-  - ' &7- /cg &fproviders &7| /cg &fstats &7(fuentes y contadores)'
-  - ' &7- /cg &fexplain &7<IP> (explicar fuentes y reglas)'
-  - ' &7- /cg &fallow &7| &fdeny &7| &fexempt &7(reglas con ámbito y caducidad)'
-  - ' &7- /cg &flocal status &7(estado de los datos locales)'
-  - ' &7- /cg &fcloud &7status | link | sync | settings | reset-settings | enable | disable'
-  - ' &7- /cg &faccount &7<&fJugador&7/&fUUID&7> | status (listas públicas de baneos, solo aviso)'
-  invalid-argument: '&bConnection Guard &7| &7Indica el nombre o UUID de un jugador conectado, o una dirección IP.'
-  access-denied: Conexión rechazada por las reglas de acceso del servidor.
-  external-denied: Conexión rechazada por la comprobación de acceso configurada.
-  external-unavailable: La comprobación de acceso no está disponible temporalmente. Inténtalo de nuevo.
-  identity-unavailable: Ya no se puede verificar la identidad de la conexión. Inténtalo de nuevo.
-  busy: Las comprobaciones están ocupadas temporalmente. Inténtalo de nuevo en unos instantes.
-  lookup-unavailable: La verificación de la conexión no está disponible temporalmente. Inténtalo de nuevo en unos instantes.
-ops:
-  permission: No tienes permiso para este comando.
-  explain-usage: 'Uso: /cg explain <dirección IPv4/IPv6>'
-  account-usage: 'Uso: /cg account <jugador desde el reinicio | UUID> o /cg account status'
-  account-off: 'Account Intelligence está desactivado. Activa provider.account.mizan en config.yml y luego /cg reload.'
-  account-unknown: 'Jugador desconocido: usa el nombre de un jugador que haya entrado desde el último reinicio, o un UUID.'
-  account-uncheckable: 'Solo se pueden comprobar cuentas Java premium (UUID de modo online).'
-  account-unavailable: 'Comprobación de cuenta no disponible ({0}). Inténtalo más tarde.'
-  account-clean: 'Ningún baneo activo en las listas públicas indexadas ({0} registrados en total).'
-  account-summary: '{0} baneos activos en {1} listas; categorías: {2}.'
-  account-ban: '- {0} [{1}] desde {2}, hasta {3}: {4}'
-  account-withheld: 'El proveedor oculta los nombres de las listas para esta cuenta.'
-  account-not-proof: 'Los baneos y motivos son afirmaciones de otros servidores, no pruebas. Decide tú; Account Intelligence nunca rechaza un inicio de sesión.'
-  account-profile: 'Registro: {0}'
-  literal: Usa una dirección IPv4/IPv6, no un nombre de host.
-  usage: 'Uso: /cg {0}'
-  explain-unavailable: Explicación no disponible (detalles ocultos).
-  identity-omitted: Las excepciones de identidad/permisos no se evalúan al consultar una IP.
-  intel-label-booster: 'Etiqueta de Intel BOOSTER: un nodo de booster para juegos (Mudfish). Los jugadores lo usan para mejorar el ping; decide provider.local.connectionguard-intel.booster.'
-  intel-label-mobile: 'Etiqueta de Intel MOBILE: un operador móvil detrás de CGNAT. Muchos jugadores comparten esta dirección; un baneo por IP o una comprobación de multicuentas por IP afecta a inocentes.'
-  intel-label-shared: 'Etiqueta de Intel SHARED: varios servidores de Connection Guard ven muchas cuentas desde esta red. Revísala; puede ser un proxy usado para multicuentas.'
-  intel-label-p2p: 'Etiqueta de Intel P2P: una salida de una VPN peer-to-peer (VPN Gate, Mysterium, Hola, Urban VPN), normalmente la conexión doméstica de otro usuario. Decide provider.local.connectionguard-intel.p2p.'
-  no-provider-attempts: Todavía no se han registrado consultas a proveedores.
-  cache-health: Para comprobar el estado hace falta una consulta real. Este comando no consume cuota de API.
-  identity-authority: La confianza declarada/global no es una autoridad verificada para permisos temporales.
-  forwarding: Comprueba el reenvío de la IP con un cliente controlado; una IP pública por sí sola no demuestra un reenvío correcto.
-  rules-unavailable: El almacén de reglas no está disponible; revisa el registro de inicio.
-  rules-shown: 'Se muestran {0} reglas activas (máximo 20); archivo completo: access-rules.json.'
-  rules-missing: No hay ninguna regla {0} coincidente.
-  rule-removed: Regla eliminada.
-  rule-absent: La regla ya no existía.
-  rule-remove-failed: No se pudo eliminar; se conservan las reglas existentes. Si editaste access-rules.json a mano, ejecuta antes /cg reload.
-  rule-invalid: Destino, ámbito, duración o motivo inválido. Usa IP/CIDR, UUID o un selector de metadatos documentado; no nombres de jugadores.
-  rule-stored: 'Guardada: {0} {1} {2} {3}'
-  rule-write-failed: No se pudo guardar; se conservan las reglas activas. Si editaste access-rules.json a mano, ejecuta antes /cg reload.
-  rule-usage: /cg {0} add <IP/CIDR/UUID|asn:15169|type:TOR|risk:source:80> <vpn|geo|all> <15m|2h|7d|permanent> <motivo>
-  rule-usage-tail: /cg {0} list | remove <ID-regla>; deny prevalece sobre allow/exempt; UUID requiere una identidad de confianza.
-  local-disabled: Los datos locales están desactivados. Configura fuentes con atribución y elige primero VPN y/o países locales.
-  local-usage: 'Uso: /cg local status|prepare|reload; /cg local update <ID-fuente>; /cg local import <ID-fuente> <archivo-inbox> <fecha-ISO-8601>'
-  local-invalid: ID de fuente o fecha inválido. Usa UTC ISO-8601, por ejemplo 2026-10-02T09:00:00Z.
-  local-prepared: La carpeta privada local-data/inbox está lista en el directorio de datos del plugin.
-  local-activated: Datos locales validados y activados; cambió el espacio de caché. /cg local status muestra la antigüedad real y el estado.
-  local-stored: Datos validados guardados; se conserva el estado activo. Espera a que terminen las consultas y usa /cg local reload (detalles ocultos).
-  local-rejected: Operación de datos locales rechazada; se conserva el estado activo (detalles ocultos).
-  local-busy: El proceso de datos locales está ocupado; inténtalo más tarde.
-  warning-0: 'No hay proveedor de VPN activo: la clasificación es UNKNOWN.'
-  warning-1: Hay excepciones de permisos, pero LuckPerms no está disponible; las comprobaciones siguen activas.
-  warning-2: IP-API Free usa HTTP y se limita al uso no comercial; revisa las condiciones del proveedor.
-  warning-3: Los presupuestos de IPQualityScore cuentan solicitudes locales y se reinician al arrancar; no son el saldo mensual de la cuenta. Usa tu propia clave y revisa las condiciones
-    actuales.
-  warning-4: IPQualityScore strictness 2+ aumenta el riesgo de falsos positivos; valida en OBSERVE antes de bloquear.
-  warning-5: 'Se confía en UUID reenviados: restringe el acceso al backend y verifica el reenvío Proxy/Floodgate; una IP pública no basta como prueba.'
-  warning-6: Los límites de sobrecarga omiten la detección en comprobaciones rechazadas; solo overload.deny-connections puede bloquear temporalmente (OBSERVE no bloquea). Las reglas
-    de fallo del proveedor no cambian esta elección.
-  warning-7: Se eligió identidad nativa de Floodgate, pero falta su API canónica; no se concede ninguna excepción nativa.
-  warning-8: 'Se eligió reenvío moderno nativo de Paper: solo las rutas de perfil PreLogin calificadas aportan autoridad de gateway; protege el secreto del proxy y el backend. No es
-    autenticación independiente de cuenta.'
-webhook:
-  title-deny: 'Connection Guard: conexión rechazada'
-  title-error: 'Connection Guard: error de procesamiento'
-  title-allow: 'Connection Guard: conexión permitida'
-  description: Decisión de Guard en esta fase; otros plugins y la autenticación de la cuenta se comprueban por separado.
-  field:
-    decision: Decisión
-    checks: Comprobaciones
-    address: Dirección de conexión (activada explícitamente)
-    player: Jugador (activado explícitamente)
-    votes: Fuentes de voto observadas
-    rules: Reglas seleccionadas / sin resolver
-    admission: Comprobaciones externas de acceso
-  decision: 'Resultado: {0}
+  access-denied: "&f&lAhora no puedes entrar en este servidor\n\n&7Una regla de este servidor bloquea tu conexión."
+  busy: "&f&lEl servidor está ocupado\n\n&7Muchos jugadores están entrando a la vez. Inténtalo de nuevo en un momento."
+  external-denied: "&f&lAhora no puedes entrar en este servidor\n\n&7Una comprobación de este servidor no ha permitido tu conexión."
+  external-unavailable: "&f&lInténtalo de nuevo en un momento\n\n&7Ahora no se puede acceder a una comprobación de este servidor."
+  geo-block: "&f&lEste servidor no está disponible en tu país\n\n&7Aquí no se permiten conexiones desde &f%COUNTRY%&7."
+  geo-notify: "&f%NAME% &7ha sido rechazado: conexión desde &f%COUNTRY%"
+  geo-notify-let-in: "&f%NAME% &7ha entrado desde &f%COUNTRY%&7; el bloqueo está desactivado."
+  geo-notify-observe: "&f%NAME% &7sería rechazado: conexión desde &f%COUNTRY% &7(modo observación)"
+  geo-webhook: "%NAME% (%IP%, %ISP%) intentó conectarse desde %CITY%, %COUNTRY%."
+  identity-unavailable: "&f&lVuelve a entrar\n\n&7No se ha podido confirmar tu inicio de sesión. Volver a intentarlo suele solucionarlo."
+  kick-code: "&7¿Necesitas ayuda? Da este código al equipo: &f%CODE%"
+  lookup-unavailable: "&f&lInténtalo de nuevo en un momento\n\n&7Ahora no se ha podido comprobar tu conexión."
+  player-intel-notify: "&f%NAME%&7: %FLAGS%&7. No es una prueba; detalles: &b/cg player %NAME%"
+  vpn-block: "&f&lDesactiva tu VPN o proxy\n\n&7Este servidor no permite conexiones a través de VPN, proxy o Tor.\n&7Desactívalo y vuelve a entrar."
+  vpn-notify: "&f%NAME% &7ha sido rechazado: &f%REASON%"
+  vpn-notify-let-in: "&f%NAME% &7ha entrado con &f%REASON%&7; el bloqueo está desactivado."
+  vpn-notify-observe: "&f%NAME% &7sería rechazado: &f%REASON% &7(modo observación)"
+  vpn-webhook: "%NAME% (%IP%) se ha clasificado como usuario de VPN al intentar conectarse."
 
-    Motivo: {1}
+# Botones para el equipo y líneas de consola
+notify:
+  admission-global-limit: "Demasiados inicios de sesión a la vez; las comprobaciones se omiten durante {0}. Límites: overload en config.yml"
+  admission-ip-limit: "Muchos inicios de sesión desde una dirección; sus comprobaciones se omiten durante {0}. Límites: overload en config.yml"
+  admission-none: "Demasiados inicios de sesión a la vez; las comprobaciones se omiten durante {0}. Límites: overload en config.yml"
+  admission-subnet-limit: "Muchos inicios de sesión desde una red; sus comprobaciones se omiten durante {0}. Límites: overload en config.yml"
+  admission-tracking-capacity: "Demasiadas direcciones distintas a la vez; las comprobaciones se omiten durante {0}. Límites: overload en config.yml"
+  again: "{0} intentos en {1}"
+  allow: "Permitir"
+  allow-hover: "Deja entrar esta dirección durante 7 días. Añade un motivo y envía."
+  budget-used: "El presupuesto de API de hoy está agotado ({0} de {1} consultas). Hasta la medianoche UTC solo responden la caché y las listas locales."
+  console-let-in: "Admitido {0} pese a {1}; el bloqueo está desactivado · código {2}"
+  console-more: "{0} rechazos más en el último minuto. Todos: /cg stats"
+  console-observe: "Se rechazaría {0}: {1} · código {2} (modo observación)"
+  console-refused: "Rechazado {0}: {1} · código {2}"
+  hover: "IP {0} · {1}"
+  source-back: "{0} vuelve a responder tras {1}."
+  source-down: "{0} ha dejado de responder ({1}). Hasta que vuelva, se comprueba con las demás fuentes y la caché. Detalles: /cg providers"
+  why: "¿Por qué?"
+  why-hover: "Muestra el motivo: /cg explain {0}"
 
-    Plataforma / fase: {2} / {3}
+# Motivos cortos en avisos, consola y /cg explain
+reason:
+  access-rule: "bloqueado por una regla"
+  external: "rechazado por la comprobación de otro plugin"
+  external-unavailable: "la comprobación de otro plugin no estaba disponible"
+  hosting: "red de hosting"
+  identity: "inicio de sesión no confirmado"
+  internal: "error interno"
+  lookup-unavailable: "no se pudo comprobar"
+  overload: "demasiados inicios de sesión a la vez"
+  proxy: "proxy"
+  relay: "Private Relay"
+  tor: "Tor"
+  unknown-country: "un país desconocido"
+  unspecified: "VPN o proxy"
+  vpn: "VPN"
 
-    Modo: {4}
+# Respuestas a comandos
+command:
+  clear:
+    clear-all: "&fSe han borrado todas las respuestas guardadas. &7Cada jugador se vuelve a comprobar en su próximo inicio de sesión."
+    clear-specific: "&fSe han borrado las respuestas guardadas de &b%ENTRY%&f. &7El próximo inicio de sesión se vuelve a comprobar."
+  clear-unavailable: "&cAhora no se puede vaciar la caché. &7Inténtalo de nuevo en un momento."
+  clear-usage: "&f¿Qué respuestas quieres borrar? &7Usa &b/cg clear <jugador|IP>&7, o &b/cg clear all &7para todas."
+  config-reload: "&fSe han recargado config.yml y los textos."
+  did-you-mean: "&f/cg {0} no existe. ¿Querías decir &b/cg {1}&f?"
+  no-permission: "&cNo tienes permiso para usar este comando."
+  reload-reason: "Motivo: {0}"
+  reload-rejected: "&cRecarga rechazada; los ajustes actuales siguen activos. &7Corrige config.yml y vuelve a ejecutar &b/cg reload&7."
+  target-invalid: "&f{0} &7no es un jugador conectado, una dirección IP ni un código del último día."
+  unknown-subcommand: "&f/cg {0} no existe. &7Todos los comandos: &b/cg help"
 
-    Error de procesamiento: {5}
+# /cg help
+help:
+  allow: "dejar entrar a un jugador o una dirección"
+  clear: "olvidar respuestas guardadas"
+  cloud: "vínculo con el panel y sincronización"
+  deny: "rechazar siempre"
+  doctor: "qué necesita tu atención"
+  exempt: "omitir las comprobaciones"
+  explain: "por qué un jugador entra o es rechazado"
+  footer: "Solo se muestran los comandos que puedes usar."
+  group-check: "Comprobar"
+  group-maintenance: "Mantenimiento"
+  group-rules: "Reglas"
+  group-setup: "Configuración"
+  local: "listas locales"
+  migrate: "importar desde otro plugin"
+  player: "Player Intelligence, solo informa"
+  policy: "probar cambios de reglas antes"
+  profile: "ajustes predefinidos"
+  providers: "el estado de cada fuente de detección"
+  reload: "recargar config.yml"
+  rules: "ver o quitar reglas"
+  stats: "rechazos del último día"
+  title: "Comandos"
+  update: "actualizaciones"
 
-    Ámbito del aviso: {6}'
-  checks: 'VPN: {0} (mínimo configurado: {1})
+# /cg explain
+explain:
+  allow-hint: "Dejarlo entrar de todos modos: {0}"
+  cached: "de la caché, consultado {0}"
+  count: "{0} de {1} fuentes, se necesitan {2}"
+  country-off: "la comprobación de país está desactivada"
+  data-age: "datos de {0}"
+  exemptions-note: "Las excepciones por permiso (LuckPerms) no forman parte de esta comprobación."
+  informs-only: "solo informa"
+  label-code: "Código"
+  label-country: "País"
+  label-note: "Nota"
+  label-now: "Ahora"
+  label-rules: "Reglas"
+  label-sources: "Fuentes"
+  label-verdict: "Resultado"
+  let-in: "Admitido"
+  observe: "(modo observación, no se rechaza a nadie)"
+  reason-authentication: "clave de API rechazada"
+  reason-budget-exhausted: "presupuesto agotado"
+  reason-cache-error: "error de caché"
+  reason-cancelled: "cancelada"
+  reason-circuit-open: "en pausa tras errores"
+  reason-http-error: "error del servidor"
+  reason-invalid-response: "respuesta ilegible"
+  reason-network: "no accesible"
+  reason-no-evidence: "sin datos"
+  reason-no-provider: "las consultas de API están desactivadas"
+  reason-none: "respondió"
+  reason-overloaded: "demasiadas consultas a la vez"
+  reason-rate-limit: "límite de solicitudes alcanzado"
+  reason-stale-data: "datos demasiado antiguos"
+  reason-timeout: "demasiado lenta"
+  refused: "Rechazado"
+  rules-none: "ninguna"
+  rules-unresolved: "no se pudo comprobar una regla"
+  sources-cached: "respuesta de la caché; las fuentes individuales no se guardan"
+  sources-none: "no se consultó ninguna fuente"
+  then-let-in: "admitido"
+  then-refused: "rechazado"
+  then-would-refuse: "habría sido rechazado"
+  title-full: "{0}, todos los valores"
+  vote-clean: "nada encontrado"
+  why-allowed: "coincide una regla de permitir o de excepción"
+  why-clean: "no se encontró nada"
+  why-flag-off: "se detectó {0}, pero el bloqueo está desactivado"
+  why-unknown: "ninguna fuente respondió; tu configuración lo deja entrar"
+  would-refuse: "Sería rechazado"
 
-    Geo: {2}
+# /cg doctor
+doctor:
+  attention-many: "{0} cosas necesitan tu atención:"
+  attention-one: "1 cosa necesita tu atención:"
+  budget: "El presupuesto de API de hoy está agotado ({0} de {1} consultas)."
+  budget-hint: "Hasta la medianoche UTC solo responden la caché y las listas locales. Sube lookup.api-daily-budget en config.yml si no basta."
+  cache: "La caché no está disponible; cada inicio de sesión se vuelve a consultar."
+  cache-hint: "Revisa provider.cache en config.yml (permisos de archivo, dirección de Redis)."
+  cache-memory: "solo en memoria, hasta el reinicio"
+  cache-redis: "Redis"
+  cache-sqlite: "archivo SQLite"
+  cache-starting: "iniciando"
+  cache-unavailable: "no disponible"
+  cloud: "La conexión con el panel tiene un problema: {0}"
+  cloud-hint: "Se reintenta sola. Detalles: /cg cloud status"
+  country-off: "desactivado"
+  country-only: "solo {0}"
+  country-refused: "rechazados: {0}"
+  dashboard-off: "desactivado"
+  detection-none: "ninguna"
+  failure-closed: "sin respuesta: rechazar"
+  failure-open: "sin respuesta: dejar entrar"
+  fine: "Todo está configurado. Los jugadores se comprueban según lo previsto."
+  full-hint: "Todos los valores para soporte: /cg doctor full"
+  intel-hint: "Se actualizan solos desde intel.connectionguard.net; comprueba que este servidor puede acceder."
+  intel-missing: "Connection Guard Intel aún no tiene datos."
+  intel-old: "Los datos de Connection Guard Intel tienen {0}."
+  label-cache: "Caché"
+  label-country: "País"
+  label-rules: "Reglas"
+  local: "{0} inicios de sesión llegaron desde una dirección de red local."
+  local-hint: "Probablemente tu proxy no transmite las direcciones de los jugadores. Activa el reenvío de IP o instala Connection Guard en el proxy. En un servidor LAN es normal."
+  mode-enforce: "Aplicar: los jugadores detectados se rechazan"
+  mode-observe: "Observar: no se rechaza a nadie, solo se informa"
+  no-source: "No hay ninguna fuente de detección activa, así que no se comprueba si alguien usa VPN."
+  no-source-hint: "Activa Connection Guard Intel o una fuente de API en provider: de config.yml y luego /cg reload."
+  rules-none: "ninguna"
+  rules-some: "{0} activas"
+  source: "{0} no responde: {1}."
+  source-key-hint: "Revisa su clave de API en config.yml."
+  source-limit-hint: "Ha alcanzado su límite de solicitudes; volverá a responder más tarde. Un plan mayor o una segunda fuente ayuda."
+  source-retry-hint: "Se reintenta sola; mientras tanto comprueban las demás fuentes y la caché."
+  strategy-consensus: "{0} deben coincidir"
+  strategy-failover: "una tras otra"
+  title: "Revisión de la configuración"
+  title-full: "Configuración, todos los valores"
+  tor-missing: "La lista de salidas de Tor aún no se ha cargado."
+  tor-old: "La lista de salidas de Tor tiene {0}."
+  tor-old-failed: "La lista de salidas de Tor tiene {0}; no se pudo actualizar."
+  tor-old-hint: "Viene de check.torproject.org; comprueba que este servidor puede acceder."
+  unchecked: "{0} inicios de sesión se admitieron sin una respuesta clara sobre VPN."
+  unchecked-hint: "Añade una segunda fuente o activa Connection Guard Intel para que cada inicio de sesión tenga respuesta."
+  usage: "&fUso: &b/cg doctor &7o &b/cg doctor full"
 
-    Autoridad de identidad: {3}
+# /cg providers
+providers:
+  data-age: "datos de {0}"
+  extension-missing: "plugin no cargado"
+  extension-ready: "conectada"
+  hint: "Por qué se detectó a un jugador: /cg explain <jugador>"
+  label-player: "Player Intel"
+  loading: "aún sin datos"
+  old: "datos demasiado antiguos (de {0})"
+  paused: "en pausa: {0}"
+  player-ready: "vinculado, solo informa"
+  player-waiting: "esperando el vínculo con el panel"
+  ready: "lista"
+  title: "Fuentes"
+  today: "{0} consultas hoy"
+  today-of: "{0} de {1} consultas hoy"
+  tor: "{0} direcciones de salida"
+  unused: "aún sin consultar"
+  working: "funciona"
 
-    Duración: {4} ms'
-  votes: 'Positivas: {0} / negativas: {1} / desconocidas: {2}
+# /cg stats
+stats:
+  api: "{0} consultas hoy"
+  api-of: "{0} de {1} consultas hoy"
+  by-geo: "país {0}"
+  by-other: "otros {0}"
+  by-rule: "reglas {0}"
+  by-vpn: "VPN {0}"
+  hint: "Quién y por qué: /cg explain <jugador|código>"
+  hosting: "{0} respuestas solo encontraron una red de hosting; admitidos"
+  label-api: "API"
+  label-checked: "Inicios"
+  label-hosting: "Hosting"
+  label-let-in: "Admitidos"
+  label-players: "Jugadores"
+  label-refused: "Rechazados"
+  label-would-refuse: "Se rechazarían"
+  let-in: "detectados, pero el bloqueo está desactivado"
+  observe: "modo observación"
+  players: "{0}"
+  since: "Desde el inicio, {0}:"
+  title: "Últimas 24 horas"
 
-    Marcas: {3}
+# /cg allow, deny y exempt
+rules:
+  added-allow: "Permitido {0} · {1} · {2}"
+  added-deny: "Se rechaza {0} a partir de ahora · {1} · {2}"
+  added-exempt: "Exento {0} · {1} · {2}"
+  describe: "{0} para {1} · {2} · {3} · {4}"
+  effect-allow: "regla de permitir"
+  effect-deny: "regla de bloqueo"
+  effect-exempt: "excepción"
+  list-empty: "No hay reglas {0} activas."
+  list-more: "… y {0} más en access-rules.json"
+  list-remove: "Quitar una: /cg {0} remove <objetivo>"
+  list-title-allow: "Reglas de permitir ({0})"
+  list-title-deny: "Reglas de bloqueo ({0})"
+  list-title-exempt: "Excepciones ({0})"
+  removed-many: "Se han quitado {0} reglas ({1}) de {2}."
+  removed-one: "Se ha quitado la {0} de {1}."
+  scope-all: "todas las comprobaciones"
+  scope-geo: "comprobación de país"
+  scope-vpn: "comprobación de VPN"
+  undo: "Deshacer: /cg {0} remove {1}"
 
-    Los datos ausentes no son un resultado negativo; el riesgo no demuestra una VPN.'
-  selected: ' (seleccionada)'
-  rules-shown: 'Mostradas: {0}/{1} reglas relevantes.'
-  source: 'Estado: {0} / {1}
-
-    Vota: {2} / en caché: {3}
-
-    Duración: {4} ms
-
-    Tipos: {5}
-
-    Riesgo / confianza: {6} / {7}
-
-    ASN / país: {8} / {9}
-
-    Válido hasta: {10}'
-  address-included: incluida explícitamente
-  address-redacted: oculta
-  player: 'Nombre informado: {0}
-
-    UUID de confianza: {1}'
-  player-included: incluidos explícitamente
-  player-redacted: omitidos
-  footer: 'Fuentes: {0}/{1}. Dirección {2}; nombre/UUID del jugador {3}; se omiten textos del proveedor. Mejor esfuerzo; sin reintento.'
-  not-supplied: no indicado
-  source-label: 'Fuente {0}: {1}'
+# /cg cloud
 cloud:
-  usage: '/cg cloud status | link | sync | settings | reset-settings | enable | disable'
-  sync-start: 'Sincronizando con Connection Guard Cloud…'
-  sync-current: 'Al día (configuración v{0}).'
-  sync-applied: 'Configuración del panel v{0} aplicada.'
-  sync-wait: 'Espera {0} s antes de volver a sincronizar.'
-  sync-error: 'La sincronización con Cloud falló: {0}.'
-  sync-pending: 'La configuración del panel sigue pendiente; el servidor está ocupado. Se volverá a intentar automáticamente.'
-  link: 'Vincular este servidor: {0}'
-  link-expiry: 'Vincular este servidor: {0} (válido 24 horas)'
-  off-help: Connection Guard Cloud está desactivado. Actívalo con /cg cloud enable.
-  already-linked: Este servidor ya está vinculado. Adminístralo en https://app.connectionguard.net.
-  registering-help: Registro en curso; el enlace aparece en un minuto. Ejecuta /cg cloud link de nuevo.
-  not-ready: Connection Guard se está iniciando; inténtalo en un momento.
-  change-error: No se pudo cambiar la opción de Cloud; comprueba los permisos de archivos del plugin.
-  local-error: El estado local de Cloud no es válido; comprueba la carpeta del plugin (valores ocultos).
-  reset-none: No hay opciones del dashboard activas; se aplica config.yml.
-  reset-file-error: No se pudo cambiar el archivo de opciones; comprueba los permisos.
-  reset-rejected: Recarga rechazada; se mantienen las opciones del dashboard. Inténtalo en un momento (valores ocultos).
-  reset-done: Opciones del dashboard eliminadas; se aplica config.yml de nuevo. El dashboard lo mostrará tras la siguiente sincronización.
-  settings-local: Todas las opciones proceden de config.yml.
-  settings-header: 'Las opciones v{0} del dashboard sustituyen estos valores de config.yml:'
-  settings-reset-help: Usa /cg cloud reset-settings para volver a usar solo config.yml.
-  disabled: Connection Guard Cloud está desactivado y seguirá así tras reinicios. No se envía nada.
-  enabled: Connection Guard Cloud está activado. Primera sincronización en un minuto.
-  status-off: 'Cloud: desactivado{0}. No se envía nada.'
-  status-on: 'Cloud: activado, {0}, destino {1}{2}{3}.'
-  registering: registrando
-  linked: vinculado
-  unlinked: sin vincular
-  no-sync: ', aún sin sincronización'
-  last-sync: ', última sincronización hace {0}s'
-  last-error: ', último problema: {0}'
-  anonymous: ' (solo totales anónimos hasta la vinculación)'
-  stays-off: 'Cloud sigue desactivado: {0}.'
+  already-linked: "Este servidor ya está vinculado. Adminístralo en https://app.connectionguard.net."
+  anonymous: " (solo totales anónimos hasta la vinculación)"
+  change-error: "No se pudo cambiar la opción de Cloud; comprueba los permisos de archivos del plugin."
+  disabled: "Connection Guard Cloud está desactivado y seguirá así tras reinicios. No se envía nada."
+  enabled: "Connection Guard Cloud está activado. Primera sincronización en un minuto."
+  hint-off: "Activar: /cg cloud enable"
+  hint-on: "Sincronizar ahora: /cg cloud sync · Desactivar: /cg cloud disable"
+  label-link: "Enlace"
+  label-problem: "Problema"
+  label-sends: "Envía"
+  label-status: "Estado"
+  label-sync: "Última sinc."
+  last-error: ", último problema: {0}"
+  last-sync: ", última sincronización hace {0}s"
+  link: "Vincular este servidor: {0}"
+  link-expiry: "Vincular este servidor: {0} (válido 24 horas)"
+  link-validity: "(válido 24 horas)"
+  linked: "vinculado"
+  local-error: "No se pueden leer los ajustes del panel en cloud/managed-config.json. Revisa o borra el archivo; entonces se aplica config.yml."
+  no-sync: ", aún sin sincronización"
+  not-ready: "Connection Guard se está iniciando; inténtalo en un momento."
+  notice-action: "Vincular este servidor"
+  notice-description: "Vincula este servidor para ver cada inicio de sesión y su motivo."
+  notice-hover: "Abre el enlace personal de configuración de este servidor."
+  notice-link-help: "Válido durante 24 horas. Muéstralo de nuevo con /cg cloud link."
+  notice-registering: "Se está preparando tu enlace personal. Ejecuta /cg cloud link en un momento."
+  off-help: "Connection Guard Cloud está desactivado. Actívalo con /cg cloud enable."
+  registering: "registrando"
+  registering-help: "Registro en curso; el enlace aparece en un minuto. Ejecuta /cg cloud link de nuevo."
+  reset-done: "Opciones del dashboard eliminadas; se aplica config.yml de nuevo. El dashboard lo mostrará tras la siguiente sincronización."
+  reset-file-error: "No se pudo cambiar el archivo de opciones; comprueba los permisos."
+  reset-none: "No hay opciones del dashboard activas; se aplica config.yml."
+  reset-rejected: "Recarga rechazada; se mantienen las opciones del dashboard. Inténtalo en un momento (valores ocultos)."
+  sends-linked: "decisiones de inicio de sesión y contadores para tu panel"
+  sends-off: "nada"
+  sends-unlinked: "solo totales anónimos, hasta que vincules este servidor"
+  settings-header: "Las opciones v{0} del dashboard sustituyen estos valores de config.yml:"
+  settings-local: "Todas las opciones proceden de config.yml."
+  settings-reset-help: "Usa /cg cloud reset-settings para volver a usar solo config.yml."
+  state-linked: "vinculado a {0}"
+  state-linked-unnamed: "vinculado"
+  state-off: "desactivado ({0})"
+  state-off-plain: "desactivado"
+  state-registering: "registrándose en {0}"
+  state-unlinked: "activado, aún sin vincular"
+  status-off: "Cloud: desactivado{0}. No se envía nada."
+  status-on: "Cloud: activado, {0}, destino {1}{2}{3}."
+  stays-off: "Cloud sigue desactivado: {0}."
+  sync-applied: "Configuración del panel v{0} aplicada."
+  sync-current: "Al día (configuración v{0})."
+  sync-error: "La sincronización con Cloud falló: {0}."
+  sync-never: "aún no"
+  sync-pending: "La configuración del panel sigue pendiente; el servidor está ocupado. Se volverá a intentar automáticamente."
+  sync-start: "Sincronizando con Connection Guard Cloud…"
+  sync-wait: "Espera {0} s antes de volver a sincronizar."
+  title: "Panel"
+  unlinked: "sin vincular"
+  usage: "/cg cloud status | link | sync | settings | reset-settings | enable | disable"
+
+# Otros comandos y avisos de configuración
+ops:
+  explain-unavailable: "&cAhora no se puede cargar la explicación. &7Inténtalo de nuevo en un momento."
+  explain-usage: "&fUso: &b/cg explain <jugador|IP|código>"
+  intel-label-booster: "Etiqueta de Intel BOOSTER: un nodo de booster para juegos (Mudfish). Los jugadores lo usan para mejorar el ping; decide provider.local.connectionguard-intel.booster."
+  intel-label-mobile: "Etiqueta de Intel MOBILE: un operador móvil detrás de CGNAT. Muchos jugadores comparten esta dirección; un baneo por IP o una comprobación de multicuentas por IP afecta a inocentes."
+  intel-label-p2p: "Etiqueta de Intel P2P: una salida de una VPN peer-to-peer (VPN Gate, Mysterium, Hola, Urban VPN), normalmente la conexión doméstica de otro usuario. Decide provider.local.connectionguard-intel.p2p."
+  intel-label-shared: "Etiqueta de Intel SHARED: varios servidores de Connection Guard ven muchas cuentas desde esta red. Revísala; puede ser un proxy usado para multicuentas."
+  local-activated: "Datos locales validados y activados; cambió el espacio de caché. /cg local status muestra la antigüedad real y el estado."
+  local-busy: "El proceso de datos locales está ocupado; inténtalo más tarde."
+  local-disabled: "Los datos locales están desactivados. Configura fuentes con atribución y elige primero VPN y/o países locales."
+  local-invalid: "ID de fuente o fecha inválido. Usa UTC ISO-8601, por ejemplo 2026-10-02T09:00:00Z."
+  local-prepared: "La carpeta privada local-data/inbox está lista en el directorio de datos del plugin."
+  local-rejected: "Se rechazó el cambio de datos locales; las listas actuales siguen activas."
+  local-stored: "Los datos están comprobados y guardados; las listas actuales siguen activas. Cárgalos con /cg local reload cuando no haya consultas en curso."
+  local-usage: "Uso: /cg local status|prepare|reload; /cg local update <ID-fuente>; /cg local import <ID-fuente> <archivo-inbox> <fecha-ISO-8601>"
+  player-account: "Cuenta: vista por primera vez {0}, existe al menos desde {1}; {2} cambios de nombre."
+  player-active: ", activo"
+  player-agreement: "Player Intelligence empieza cuando un propietario o administrador de tu red acepta las condiciones actuales en el panel."
+  player-alts: "Alts: en {0} listas públicas; evasión de baneo en {1} y bots en {2} otras redes; {3} otras cuentas desde la misma dirección doméstica (30 días)."
+  player-anomaly: "  - {0}"
+  player-crowd: "una red vinculada"
+  player-flag: "- [{0}] {1}"
+  player-header: "Player Intelligence de {0}:"
+  player-hypixel: "Hypixel: nivel {0}, primer inicio {1}; BedWars FKDR {2}, SkyWars KDR {3}."
+  player-label-account: "Cuenta"
+  player-label-alts: "Alts"
+  player-label-gameplay: "Juego"
+  player-label-punishments: "Sanciones"
+  player-label-servers: "Servidores"
+  player-missing: "{0}: ninguna fuente pudo responder."
+  player-names: "  Nombres: {0}"
+  player-no-flags: "Sin avisos."
+  player-not-linked: "Player Intelligence es para servidores vinculados a Connection Guard Cloud. Vincula este servidor con /cg cloud link."
+  player-not-proof: "Los informes son afirmaciones de otros servidores y listas públicas, no pruebas. Decide tú; Player Intelligence nunca rechaza un inicio de sesión."
+  player-off: "Player Intelligence está desactivado (behavior.player-intelligence.enabled en config.yml)."
+  player-outdated: "Esta versión de Connection Guard es demasiado antigua para Intel Cloud. Actualiza el plugin."
+  player-pending: "{0}: todavía se está consultando; vuelve a ejecutar el comando en {1} s."
+  player-playtime: "Tiempo de juego en redes vinculadas en los últimos 30 días: {0} min."
+  player-punishment: "  - {0} por {1} ({2}), {3} hasta {4}{5}"
+  player-punishments: "Sanciones: {0} baneos y {1} silencios activos, {2} baneos en total; {3} otras redes; {4} en los últimos 30 días."
+  player-reactivated: "  De vuelta el {0} tras {1} días sin verse."
+  player-revoked: ", levantado antes de tiempo"
+  player-servers: "Servidores: visto en {0} redes vinculadas durante {1} días, {2} de ellos en los últimos 30; en las listas de jugadores de {3} servidores públicos."
+  player-sources: "Fuentes: {0}"
+  player-unavailable: "Player Intelligence no disponible ({0}). Inténtalo más tarde."
+  player-uncheckable: "Solo las cuentas Java premium (UUID de modo online) tienen un informe."
+  player-unknown: "Jugador desconocido: usa el nombre de un jugador que haya entrado desde el último reinicio, o un UUID."
+  player-usage: "Uso: /cg player <jugador desde el reinicio | UUID> o /cg player status"
+  player-wynncraft: "Wynncraft: primera entrada {0}, {1} horas jugadas."
+  rule-absent: "Esa regla ya no existía."
+  rule-invalid: "Esa regla no es válida. Objetivo: IP, rango (CIDR), UUID o un selector como asn:15169. Duración: 15m, 2h, 7d o permanent. Aquí no sirven nombres de jugador."
+  rule-remove-failed: "No se pudo quitar la regla; no ha cambiado nada. Si editaste access-rules.json a mano, ejecuta primero /cg reload."
+  rule-usage: "Uso: /cg {0} add <objetivo> <vpn|geo|all> <duración> <motivo>"
+  rule-usage-tail: "Objetivo: IP, rango, UUID o selector asn:/type:/risk:. Duración: 15m, 2h, 7d o permanent. También: /cg {0} list, /cg {0} remove <objetivo>"
+  rule-write-failed: "No se pudo guardar la regla; no ha cambiado nada. Si editaste access-rules.json a mano, ejecuta primero /cg reload."
+  rules-missing: "Ninguna regla {0} coincide con {1}."
+  rules-unavailable: "Las reglas no están disponibles; no se pudo leer el archivo de reglas al iniciar. Revisa el registro de inicio."
+  usage: "&fUso: &b/cg {0}"
+  warning-0: "No hay ninguna fuente de VPN activa, así que no se comprueba a nadie. Activa una en provider: de config.yml."
+  warning-1: "Las excepciones por permiso están activadas, pero LuckPerms no está instalado. Nadie queda exento por permiso; las comprobaciones siguen."
+  warning-2: "El plan gratuito de IP-API consulta sin cifrado (HTTP) y es solo para uso no comercial. Revisa sus condiciones o elige otra fuente."
+  warning-3: "El presupuesto de IPQualityScore cuenta las consultas de este servidor desde el último reinicio, no el saldo mensual de la cuenta. Revisa tus créditos en su web."
+  warning-4: "Un rigor de IPQualityScore de 2 o más detecta a más jugadores por error. Pruébalo antes en modo observación."
+  warning-5: "Se confía en las UUID reenviadas. Asegúrate de que solo se pueda llegar a este servidor a través de tu proxy, o cualquiera podrá usar cualquier UUID."
+  warning-6: "Los límites de entrada están activados: los inicios por encima de un límite entran sin comprobar, salvo que overload.deny-connections esté activado."
+  warning-7: "Está seleccionada la identidad de Floodgate, pero la API de Floodgate no está disponible, así que los jugadores de Bedrock no tienen excepción."
+  warning-8: "Está seleccionado el reenvío moderno de Paper: solo cuentan como verificados los inicios reenviados por tu proxy Velocity. Mantén en secreto la clave de reenvío y el servidor accesible solo a través del proxy."
+  warning-9: "El failover usa la primera fuente que responde, así que required-positive-flags solo se aplica mientras provider.vpn-failover.enabled sea false."
+
+# Fechas y duraciones
+time:
+  ago: "hace {0}"
+  days: "{0} días"
+  hours: "{0} h"
+  just-now: "ahora mismo"
+  minutes: "{0} min"
+  pattern: "d MMM yyyy, HH:mm"
+  permanent: "de forma permanente"
+  seconds: "{0} s"
+  until: "hasta el {0} (quedan {1})"
+
+# Webhooks de Discord
+webhook:
+  address-included: "incluida"
+  address-redacted: "oculta"
+  checks: "VPN: {0} (necesario: {1})\nPaís: {2}\nIdentidad: {3}\nDuración: {4} ms"
+  decision: "Resultado: {0}\nMotivo: {1}\nDónde: {2} / {3}\nModo: {4}\nError: {5}\nAviso para: {6}"
+  description: "Lo que Connection Guard decidió para este inicio de sesión. Otros plugins pueden decidir otra cosa."
+  field:
+    address: "Dirección IP"
+    admission: "Comprobaciones de otros plugins"
+    checks: "Comprobaciones"
+    decision: "Decisión"
+    player: "Jugador"
+    rules: "Reglas"
+    votes: "Fuentes"
+  footer: "Fuentes mostradas: {0} de {1}. Dirección IP {2}; nombre y UUID del jugador {3}. Enviado una vez, sin reintentos."
+  not-supplied: "no indicado"
+  player: "Nombre: {0}\nUUID: {1}"
+  player-included: "incluidos"
+  player-redacted: "ocultos"
+  rules-shown: "Mostradas: {0} de {1} reglas."
+  selected: " (seleccionada)"
+  source: "Respuesta: {0} / {1}\nCuenta: {2} / de caché: {3} / duración: {4} ms\nDetectado: {5}\nRiesgo: {6} / confianza: {7}\nASN: {8} / país: {9}\nVálido hasta: {10}"
+  source-label: "Fuente {0}: {1}"
+  title-allow: "Inicio de sesión admitido"
+  title-deny: "Inicio de sesión rechazado"
+  title-error: "Falló la comprobación del inicio de sesión"
+  votes: "Detectado: {0} / limpio: {1} / sin respuesta: {2}\nIndicadores: {3}\nSin respuesta no significa limpio; una puntuación de riesgo sola no prueba una VPN."

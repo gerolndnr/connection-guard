@@ -22,14 +22,14 @@ Free, open-source **VPN/proxy checks and country rules** for Spigot, BungeeCord 
 
 - **VPN/proxy checks:** select supported providers or configure a custom REST API provider.
 - **Actions:** reject a flagged connection, notify staff, execute a configured console command or send a Discord webhook.
-- **Account Intelligence (optional):** after a player joins, check the account against public ban lists and warn staff about bans in force elsewhere. It informs only and never refuses a login. [Account Intelligence](docs/ACCOUNT_INTELLIGENCE.md).
+- **Player Intelligence (linked servers):** when a verified player is admitted, Intel Cloud's report warns staff about bans in force on other networks or public ban lists. It informs only and never refuses a login. Punishments from LiteBans, AdvancedBan, BanManager and LibertyBans are contributed as categories, never as reason texts. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).
 - **Country rules:** choose an allowlist or blocklist and the response to a match.
 - **Provider failover:** sequential checks are the default; explicitly disable failover to restore parallel voting and its positive threshold.
 - **Caching:** reuse lookup results to reduce repeated provider requests.
 - **Access policy:** scoped IPv4/IPv6 CIDR, trusted UUID and time-limited rules; optional ASN, ISP, country and source-specific risk selectors. [Rules](docs/ACCESS_RULES.md).
 - **Local data:** attributed address lists and optional Geo/ASN MMDB files, with freshness checks. [Local sources](docs/LOCAL_DATA.md).
 - **Provider control:** native IPQualityScore, local request budgets, bounded timeouts and explicit UNKNOWN behavior. [Provider operations](docs/OPERATIONS.md).
-- **Diagnosis:** `/cg doctor`, `/cg providers`, `/cg stats` and `/cg explain <IP>` explain configuration, source health and decisions.
+- **Diagnosis:** `/cg doctor`, `/cg providers`, `/cg stats` and `/cg explain <player|IP|code>` explain configuration, source health and decisions, verdict first.
 - **Optional cloud:** see checks and manage supported settings at [app.connectionguard.net](https://app.connectionguard.net), with background sync and an explicit off switch.
 - **Messages:** English, German and Spanish, plus private-by-default rich decision webhooks. [Languages](docs/LANGUAGES.md) · [Webhooks](docs/WEBHOOKS.md).
 
@@ -55,14 +55,18 @@ Use `/cg` or `/connectionguard` in game, and omit `/` in the console.
 
 | Command | Purpose | Permission |
 | --- | --- | --- |
-| `/cg help` | Show available commands | `connectionguard.command.help` |
+| `/cg help` | Show the commands you may use, grouped | `connectionguard.command.help` |
+| `/cg explain <player\|IP\|code>` | Why a login is let in or refused, verdict first. A code is the four characters on a kick screen (kept 24 h). Add `full` for every raw value | `connectionguard.command.explain` |
+| `/cg doctor` | What needs your attention, then the setup in five lines. `/cg doctor full` shows every raw value for support | `connectionguard.command.doctor` |
+| `/cg providers` · `/cg stats` | State of each detection source · refusals in the last day | `connectionguard.command.providers` · `connectionguard.command.stats` |
+| `/cg allow\|deny\|exempt add <target> <vpn\|geo\|all> <time> <reason>` | Add a rule; `list` shows them, `remove <target>` removes them | `connectionguard.command.allow` · `.deny` · `.exempt` |
 | `/cg cloud sync` | Request immediate background Cloud sync (from 0.6.0) | `connectionguard.command.cloud` |
-| `/cg info <IP>` | Inspect provider-supplied information | `connectionguard.command.info` |
+| `/cg player <player\|UUID>` | Player Intelligence report from Intel Cloud (linked servers, informs only) | `connectionguard.command.player` |
 | `/cg reload` | Validate and reload settings/messages; cache connection changes require a restart | `connectionguard.command.reload` |
-| `/cg clear <IP>` | Clear VPN and geo cache entries for an IP | `connectionguard.command.clear` |
-| `/cg clear` | Clear the entire cache, temporarily increasing provider requests | `connectionguard.command.clear` |
+| `/cg clear <player\|IP>` | Forget the cached answers for one address | `connectionguard.command.clear` |
+| `/cg clear all` | Forget every cached answer, temporarily increasing provider requests | `connectionguard.command.clear` |
 
-Targeted `info` and `clear` also accept an online player name or UUID. Staff notification permissions are `connectionguard.notify.vpn`, `connectionguard.notify.geo` and `connectionguard.notify.account`. [Troubleshoot flagged players and exemptions](docs/TROUBLESHOOTING.md).
+`explain` and `clear` also accept an online player name or UUID; `/cg info` is the older name of `/cg explain`. Staff with `connectionguard.notify.vpn` or `connectionguard.notify.geo` get one line per refusal with **Why?** and **Allow** buttons; repeats of the same player within two minutes are folded into one line. `connectionguard.notify.player-intel` covers Player Intelligence. [Troubleshoot flagged players and exemptions](docs/TROUBLESHOOTING.md).
 
 ## Reliability and compatibility
 

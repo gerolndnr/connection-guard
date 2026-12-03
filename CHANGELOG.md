@@ -1,16 +1,64 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — unreleased
+
+### Updates
+
+- New releases are announced: in the startup line (`0.7.1 available: /cg update`), once in the console when one appears while the server runs, and as a chat notice with **What is new** and **Prepare update** buttons for staff with `connectionguard.notify.update` (default: operators). Security and critical releases, and replacements for a withdrawn version, are repeated daily.
+- `/cg update install` downloads the newest release, checks it against a signed release list (ECDSA P-256 signature, exact size and SHA-256, downloads only from GitHub and Modrinth) and prepares it for the next restart. Paper, Folia and Spigot load it from `plugins/update/`; Velocity and BungeeCord replace their JAR as the last step of stopping. Nothing restarts on its own.
+- `/cg update` shows the installed and newest version, `cancel` removes a prepared release, `rollback` prepares the previous version where the release list marks that safe, `notes` shows what is new, `check` asks now. `/cg update auto security|all` prepares releases by itself; the default is off.
+- Settings: `updates.notify` (default `true`), `updates.channel` (`stable` or `beta`), optional `updates.auto`. Permissions `connectionguard.command.update` and `connectionguard.notify.update`.
+- The release list comes from a host the server already talks to: `intel.connectionguard.net` with Intel on, otherwise the Cloud endpoint when linked; without both only `/cg update check` asks. A check sends no player data and no server identifier. See [docs/UPDATES.md](docs/UPDATES.md).
+- At start the console also says when a prepared update did not load, when more than one Connection Guard JAR is in `plugins/`, and which options of the new version your `config.yml` lacks. `config.reference.yml` lists every option with its default; it is never read.
+- Releases are rebuilt from their tag and must match the published JAR bit for bit before they enter the list; the build is attested (`gh attestation verify`).
+
+### Startup console
+
+- A new installation gets one block once the server is up; every later start gets one status line (`Connection Guard 0.7.0 · Protection active · Enforce · Cloud off`) with changes for this server below it. Notices that arrive late, such as a message-file upgrade, join that block instead of standing alone.
 
 ### Packaging
 
 - Added an optional thin plugin with one version-matched runtime library archive. The thin build verifies it before enabling protection and reuses the verified archive on restart. Stable thin builds can download it from their GitHub release; development builds use a preinstalled archive. The standalone JAR is still available. [Build and install the thin distribution](CONTRIBUTING.md#thin-distribution).
 
-### Account Intelligence
+### Messages and commands
 
-- New module next to VPN and Geo detection: after an admitted login, the account is checked against public ban lists, and staff with `connectionguard.notify.account` are told when a ban in force matches `behavior.account.notify-categories` (default cheating, exploit, ban evasion). It only informs: no deny, kick, delay or command. [Account Intelligence](docs/ACCOUNT_INTELLIGENCE.md).
-- First provider: Mizan (`provider.account.mizan`, off by default; optional own key). When enabled, Mizan receives the UUID of each premium player who joins, no IP and no name. Offline-mode and Floodgate accounts are skipped.
-- New `/cg account <player|UUID>` and `/cg account status` (`connectionguard.command.account`); `/cg providers` shows the module's counters.
+- New kick screens in English, German and Spanish: what happened and one next step, without staff commands. Each ends with a four-character code (for example `K7QM`); `/cg explain <code>` shows the decision for 24 hours, also after a restart (`recent-decisions.json`, readable only by the server's user).
+- Staff with `connectionguard.notify.vpn` or `connectionguard.notify.geo` get one line per refusal: who, why ("VPN · Mullvad", "Germany"), and the buttons **Why?** and **Allow** (puts a 7-day allow rule into the chat box). Repeats of the same player within two minutes become one line ("3 attempts in 2 min"). Both permissions are now declared in `plugin.yml` (default: op).
+- The console gets one line per refusal with the code, at most 30 a minute; the rest is summed up in one line.
+- `/cg explain <player|IP|code>` and `/cg doctor` start with the verdict. `/cg doctor` lists each problem with its next step, then the setup in five lines; `/cg doctor full` and `/cg explain <target> full` show every raw value for support. `/cg info` is now `/cg explain`.
+- `/cg help` shows only the commands you may use, in groups. Unknown subcommands suggest the closest one ("Did you mean /cg doctor?"); tab completion covers arguments.
+- `/cg providers` and `/cg stats` are tables: each source with its state and today's use; refusals of the last day by reason.
+- Rules are removed by target (`/cg deny remove 192.0.2.1`); the reply to `add` names the undo command. Dates are shown as dates, not milliseconds.
+- Changed: `/cg clear` without a target no longer empties the whole cache; use `/cg clear all`.
+- A source that stops answering is reported once, and once when it is back; a used-up daily API budget once a day. The library download line is gone.
+- Discord webhooks use plain words ("Login refused", "Found it / clean / no answer").
+- Fixed: the console no longer shows `§` codes after `/cg reload`. The VPN kick screen no longer shows a staff command or an unreplaced `<your IP>`. `/cg update` answers in one line.
+
+### Message files
+
+- Texts you never changed follow the new defaults after an update; texts you wrote stay. An `en`, `de` or `es` file that still holds old defaults is rewritten once from the current template with your own texts in place; if it had own texts, the old file is kept as `translation/<lang>.yml.bak`. [Languages](docs/LANGUAGES.md).
+- The help page and the `/cg info` template are no longer lists in the message file; their old values are ignored.
+
+### VPN and proxy detection
+
+- Hedged VPN lookups now honor the configured provider order. A fast fallback can no longer admit a proxy while the preferred provider is still checking it. Requests still overlap during slowdowns; failover uses a new cache namespace so earlier verdicts are checked again.
+
+### Player Intelligence
+
+- New module next to VPN and Geo detection, for servers linked to Connection Guard Cloud: when Connection Guard admits a login whose account it verified, the player's report is requested from Intel Cloud right away, and staff with `connectionguard.notify.player-intel` are told about its flags, for example a ban in force on other networks or public ban lists. It only informs: no deny, kick, delay or command, and reports never feed rules. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).
+- On by default (`behavior.player-intelligence`), but an unlinked server never sends a UUID, and the hosted cloud answers only after an owner or admin of the network accepted the terms that cover it. The lookup sends the UUID only: no IP, no name.
+- Only verified accounts are looked up: online-mode logins and UUIDs from proxy forwarding Connection Guard verified. Offline-mode, Floodgate and unverified forwarded UUIDs are skipped.
+- Sections that are still being fetched are asked again after the delay Intel Cloud names; only new flags are announced. `notify-severity: notice` also announces notices.
+- New `/cg player <player|UUID>` (whole report) and `/cg player status` (`connectionguard.command.player`); `/cg providers` shows the module's counters.
+- Replaces Account Intelligence of earlier development builds, which asked Mizan directly. Intel Cloud answers instead, from public ban lists it reads itself; `behavior.account.*`, `provider.account.*` and `provider.cache.expiration.account` are ignored and can be removed.
+- Linked servers contribute to Intel Cloud, so a ban on one network shows up on the next as a count, never with the network's name: logins of verified players (UUID, name, Mojang-signed skin, and the address for alt-account counts only where no source marked it as VPN, relay or hosting; Intel Cloud hashes it at once) and the bans, mutes, warnings and kicks of LiteBans, AdvancedBan and BanManager, read directly, and of LibertyBans through its addon. The reason is sorted into a category on the server (cheating, evasion, chat and others, in several languages); the reason text and staff names are never sent. [Contributions](docs/PLAYER_INTELLIGENCE.md#contributions).
+- Contributions start only after an owner or admin of the network accepted the terms that cover Player Intelligence, and only kinds Intel Cloud asks for are collected. Off with `cloud.contribute-player-intel: false` or for the whole network in the dashboard. A one-time console notice says what is sent. `/cg player status` and `/cg providers` show their state and the connected ban plugins.
+- New API `ConnectionGuardApi.registerPunishmentFeed(source)` for other moderation plugins. [Punishment feeds](docs/ADMISSION_API.md#punishment-feeds).
+- With Plan Player Analytics installed, linked servers can contribute playtime: the minutes Plan counted per UTC day for the verified players whose login was contributed (on a proxy summed over Plan's servers, on a game server its own). Nothing is collected until Intel Cloud takes `playtime`; reports then show the minutes of the last 30 days. Each day is sent up to three times as late sessions are stored, and Intel Cloud keeps the highest value, so nothing counts twice. Read-only through Plan's Query API; sessions, servers and AFK time are never sent. [Plan Player Analytics](docs/PLAYER_INTELLIGENCE.md#plan-player-analytics).
+
+### Connection probe (Velocity)
+
+- Velocity: with signals on, an observe-only connection probe measures each login (TCP segment size and options, ping gap, client brand, address typed, Bedrock device, locale against country, login timing, new accounts, accounts and shared skins per prefix) and sends only counts per value and verdict, so the data can show which traits are worth building into detection. It never blocks and adds no request; unlinked servers do not run it. `experimental.connection-probe.enabled: true` runs it anywhere, with `/cg probe` and an optional local journal. [Details](docs/CLOUD.md#connection-probe-counts-velocity).
 
 ## 0.6.2 — 2026-11-28
 

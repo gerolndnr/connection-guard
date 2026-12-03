@@ -5,6 +5,8 @@ import com.github.gerolndnr.connectionguard.core.lookup.*;
 import com.github.gerolndnr.connectionguard.core.vpn.*;
 import com.github.gerolndnr.connectionguard.core.http.ProviderHttp;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,15 +43,48 @@ class ProviderResilienceTest {
         // One 1000 ms HTTP timeout plus two 100 ms hedge steps; one after another it ran into the 2000 ms deadline.
         assertTrue(took >= 1000 && took < 1600, "took " + took + " ms");
     }
-    @Test void hedgedChainTakesTheBackupWhenThePrimaryIsSlow() throws Exception {
-        AtomicInteger backup = new AtomicInteger();
-        ConnectionGuard.setVpnProviders(new ArrayList<>(Arrays.asList(ip -> new CompletableFuture<>(), ip -> {
-            backup.incrementAndGet(); return CompletableFuture.completedFuture(Optional.of(new VpnResult(ip, false))); })));
+    @Test void hedgedChainUsesTheReadyBackupWhenThePrimaryTimesOut() throws Exception {
+        CompletableFuture<Optional<VpnResult>> primary = new CompletableFuture<>();
+        CountDownLatch backupStarted = new CountDownLatch(1);
+        ConnectionGuard.setVpnProviders(new ArrayList<>(Arrays.asList(ip -> primary, ip -> {
+            backupStarted.countDown();
+            return CompletableFuture.completedFuture(Optional.of(new VpnResult(ip, false)));
+        })));
         ConnectionGuard.setFailover(true, 3, 100);
-        long start = System.nanoTime();
-        VpnResult result = ConnectionGuard.getVpnResult("192.0.2.81").get();
-        assertEquals(ProviderVote.Status.NEGATIVE, result.getStatus()); assertEquals(1, backup.get());
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 600);
+        CompletableFuture<VpnResult> check = ConnectionGuard.getVpnResult("192.0.2.81");
+        assertTrue(backupStarted.await(1, TimeUnit.SECONDS));
+        assertThrows(TimeoutException.class, () -> check.get(150, TimeUnit.MILLISECONDS));
+        primary.completeExceptionally(new LookupException(FailureReason.TIMEOUT));
+
+        VpnResult result = check.get(1, TimeUnit.SECONDS);
+        assertEquals(ProviderVote.Status.NEGATIVE, result.getStatus());
+        assertEquals(2, result.getVotes().size());
+        assertEquals(FailureReason.TIMEOUT, result.getVotes().get(0).getReason());
+        assertEquals(ProviderVote.Status.NEGATIVE, result.getVotes().get(1).getStatus());
+    }
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void hedgedChainUsesProviderOrderForConflictingVotes(boolean primaryPositive) throws Exception {
+        String ip = "192.0.2.84";
+        CompletableFuture<Optional<VpnResult>> primary = new CompletableFuture<>();
+        CountDownLatch backupStarted = new CountDownLatch(1);
+        ConnectionGuard.setVpnProviders(new ArrayList<>(Arrays.asList(address -> primary, address -> {
+            backupStarted.countDown();
+            return CompletableFuture.completedFuture(Optional.of(new VpnResult(address, !primaryPositive, Optional.of("backup"))));
+        })));
+        ConnectionGuard.setFailover(true, 3, 100);
+        CompletableFuture<VpnResult> check = ConnectionGuard.getVpnResult(ip);
+        assertTrue(backupStarted.await(1, TimeUnit.SECONDS));
+        assertThrows(TimeoutException.class, () -> check.get(150, TimeUnit.MILLISECONDS));
+        primary.complete(Optional.of(new VpnResult(ip, primaryPositive, Optional.of("primary"))));
+
+        VpnResult result = check.get(1, TimeUnit.SECONDS);
+        assertEquals(primaryPositive, result.isVpn());
+        assertEquals(1, result.getVotes().size());
+        assertEquals(Optional.of("primary"), result.getVpnProviderName());
+        VpnResult cached = ConnectionGuard.getVpnResult(ip).get(1, TimeUnit.SECONDS);
+        assertTrue(cached.isFromCache());
+        assertEquals(result.getStatus(), cached.getStatus());
     }
     @Test void hedgedChainLeavesTheBackupAloneWhenThePrimaryAnswersInTime() throws Exception {
         AtomicInteger backup = new AtomicInteger();
@@ -63,11 +98,17 @@ class ProviderResilienceTest {
         assertEquals(0, backup.get());
     }
     @Test void hedgedChainStillTriesTheRestAfterTheHedgedSourceFails() throws Exception {
-        AtomicInteger last = new AtomicInteger();
-        ConnectionGuard.setVpnProviders(new ArrayList<>(Arrays.asList(ip -> new CompletableFuture<>(), ip -> failure(FailureReason.NETWORK), ip -> {
-            last.incrementAndGet(); return CompletableFuture.completedFuture(Optional.of(new VpnResult(ip, true))); })));
+        CompletableFuture<Optional<VpnResult>> primary = new CompletableFuture<>();
+        CountDownLatch lastStarted = new CountDownLatch(1);
+        ConnectionGuard.setVpnProviders(new ArrayList<>(Arrays.asList(ip -> primary, ip -> failure(FailureReason.NETWORK), ip -> {
+            lastStarted.countDown();
+            return CompletableFuture.completedFuture(Optional.of(new VpnResult(ip, true)));
+        })));
         ConnectionGuard.setFailover(true, 3, 100);
-        assertTrue(ConnectionGuard.getVpnResult("192.0.2.83").get().isVpn()); assertEquals(1, last.get());
+        CompletableFuture<VpnResult> check = ConnectionGuard.getVpnResult("192.0.2.83");
+        assertTrue(lastStarted.await(1, TimeUnit.SECONDS));
+        primary.completeExceptionally(new LookupException(FailureReason.NETWORK));
+        assertTrue(check.get(1, TimeUnit.SECONDS).isVpn());
     }
     @Test void validNegativeStopsWithoutSendingToBackupAndIsCached() throws Exception {
         AtomicInteger sent = new AtomicInteger(), backup = new AtomicInteger();

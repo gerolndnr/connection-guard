@@ -33,6 +33,6 @@ final class CloudSignalDefaults {
     }
     private void unavailable() {
         known = true; enabled = false;
-        log.warning("Connection Guard network signal default stays off: local preference unavailable (values redacted). Set cloud.contribute-signals explicitly to choose.");
+        log.warning("Network signals stay off: the saved choice could not be read. Set cloud.contribute-signals in config.yml to choose.");
     }
 }

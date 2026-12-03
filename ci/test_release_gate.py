@@ -24,7 +24,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         for platform in RUNTIMES:
             directory = self.root / platform
             directory.mkdir()
-            log = b"Done (1s)!\nOverview of commands\nConfig has been reloaded!\n"
+            log = b"Done (1s)!\nOnly commands you may use are shown.\nReloaded config.yml and the messages.\n"
             (directory / "console.log").write_bytes(log)
             result = {"schema": 1, "kind": "connection-guard-startup", "platform": platform,
                       "version": self.manifest["version"], "artifact_sha256": self.manifest["sha256"],
@@ -235,6 +235,23 @@ class ArtifactRegressionTest(unittest.TestCase):
                         if name != omitted:
                             output.writestr(name, data)
                 with self.assertRaisesRegex(ValueError, "bundled message resource"):
+                    verify(broken, version)
+
+    def test_descriptor_that_is_not_valid_yaml_is_rejected(self):
+        # Paper refuses the whole plugin ("Invalid plugin.yml") for an unquoted ": " in a command description.
+        artifact = next((ROOT / "build/libs").glob("*-all.jar"))
+        with zipfile.ZipFile(artifact) as jar:
+            version = json.loads(jar.read("velocity-plugin.json"))["version"]
+            resources = {name: jar.read(name) for name in jar.namelist()}
+        with tempfile.TemporaryDirectory() as directory:
+            for descriptor in ("plugin.yml", "bungee.yml"):
+                broken = Path(directory) / "invalid-descriptor.jar"
+                with zipfile.ZipFile(broken, "w") as output:
+                    for name, data in resources.items():
+                        if name == descriptor:
+                            data += b"commands:\n  connectionguard:\n    description: Connection Guard. All commands: /cg help\n"
+                        output.writestr(name, data)
+                with self.assertRaisesRegex(ValueError, descriptor + " line"):
                     verify(broken, version)
 
     def test_optional_native_sdk_copies_are_rejected(self):

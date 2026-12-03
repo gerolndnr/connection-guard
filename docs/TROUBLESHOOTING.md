@@ -8,8 +8,8 @@ A positive provider result is not proof that a player is malicious. Identify the
 
 1. Record plugin, platform and Java versions; check successful initialization and registered providers.
 2. Determine whether the action came from a VPN/proxy flag or a country rule. Review `behavior.vpn`, `behavior.geo` and `required-positive-flags`.
-3. Privately run `/cg info <IP>` for an authorized test address and compare with the expected client IP. Proxy and Geyser/Floodgate forwarding require their own verification. Do not publish IPs or player identities.
-4. Review the provider classification and cached data. After correcting the cause, `/cg clear <IP>` removes VPN and geo entries for that address. Fresh requests may return the same classification.
+3. Privately run `/cg explain <IP>` (or the code from the kick screen) for an authorized test address and compare with the expected client IP. Proxy and Geyser/Floodgate forwarding require their own verification. Do not publish IPs or player identities.
+4. Review the provider classification and cached data. After correcting the cause, `/cg clear <IP>` removes the cached VPN and country answers for that address. Fresh requests may return the same classification.
 5. [Evaluate with notifications](CONFIGURATION.md) in an authorized test environment. Confirm any unwanted commands/webhooks are also disabled.
 
 A higher vote threshold requires enough enabled providers and can miss genuine VPN/proxy connections. No threshold promises zero false positives. Ask the provider to review an incorrect classification when appropriate.

@@ -19,7 +19,7 @@ class GuardSettingsTest {
         assertFalse(GuardSettings.defaults().nativeFloodgateIdentity);
         Map<String,Object> fields=new HashMap<>();fields.put("identity.floodgate.enabled",true);
         GuardSettings settings=GuardSettings.read(fields::get,Collections.emptyList());assertTrue(settings.nativeFloodgateIdentity);
-        assertTrue(settings.warnings.stream().anyMatch(s->s.contains("canonical API is unavailable")));
+        assertTrue(settings.warnings.stream().anyMatch(s->s.contains("Floodgate API is not available")));
         fields.put("identity.floodgate.enabled","synthetic-private-invalid");
         Exception error=assertThrows(IllegalArgumentException.class,()->GuardSettings.read(fields::get,Collections.emptyList()));
         assertFalse(error.getMessage().contains("synthetic-private-invalid"));

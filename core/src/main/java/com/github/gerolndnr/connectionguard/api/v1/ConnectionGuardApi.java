@@ -13,4 +13,11 @@ public final class ConnectionGuardApi {
     public static ObserverRegistration registerDecisionObserver(String id, DecisionObserver observer) {
         return com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.register(id, observer);
     }
+    /**
+     * Punishments of a moderation plugin for Player Intelligence. {@code source} names the plugin: litebans,
+     * advancedban, libertybans or banmanager; any other name is contributed as "other".
+     */
+    public static PunishmentFeed registerPunishmentFeed(String source) {
+        return com.github.gerolndnr.connectionguard.core.player.PunishmentFeeds.register(source);
+    }
 }

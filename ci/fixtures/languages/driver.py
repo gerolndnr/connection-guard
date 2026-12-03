@@ -54,21 +54,21 @@ def main():
             response=base.login(instance.port,name);assert response!='LOGIN_SUCCESS' and text in response,response
             idle()
         # Optional providers register after core startup; activate the explicit selected addon per its documented contract.
-        reload('Config has been reloaded!')
-        instance.command('cg help','Overview of commands');deny('LangEnglish','It looks like you are using')
+        reload('Reloaded config.yml and the messages.')
+        instance.command('cg help','Only commands you may use are shown.');deny('LangEnglish','Please turn off your VPN or proxy')
         record('actual-english-startup-help-and-positive-denial')
-        settings['message-language']='de';reload('Konfiguration neu geladen!')
-        assert (translation/'de.yml').is_file() and 'Zugangsregeln' in (translation/'de.yml').read_text()
-        instance.command('cg help','Befehlsübersicht');deny('LangGerman','Deine Verbindung')
-        instance.command('cg explain invalid','Verwende eine IPv4-/IPv6-Adresse')
-        instance.command('cg doctor','Prüfe die Weiterleitung der Client-IP')
+        settings['message-language']='de';reload('config.yml und die Texte sind neu geladen.')
+        assert (translation/'de.yml').is_file() and 'Regel dieses Servers' in (translation/'de.yml').read_text()
+        instance.command('cg help','Angezeigt werden nur Befehle');deny('LangGerman','Bitte schalte dein VPN')
+        instance.command('cg explain invalid','ist weder ein Spieler online')
+        instance.command('cg doctor','Alle Werte für den Support: /cg doctor full')
         record('actual-german-copy-selection-help-operations-and-denial')
-        settings['message-language']='es';reload('¡Configuración recargada!')
-        instance.command('cg help','Comandos disponibles');deny('LangSpanish','Tu conexión')
+        settings['message-language']='es';reload('Se han recargado config.yml y los textos.')
+        instance.command('cg help','Solo se muestran los comandos');deny('LangSpanish','Desactiva tu VPN o proxy')
         record('actual-spanish-selection-unicode-help-and-denial')
         custom={'messages':{'vpn-block':'Operador: conexión rechazada %NAME%'}}
         (translation/'es.yml').write_text(yaml.safe_dump(custom,allow_unicode=True))
-        reload('¡Configuración recargada!');instance.command('cg help','Comandos disponibles');deny('LangOverride','Operador: conexión rechazada LangOverride')
+        reload('Se han recargado config.yml y los textos.');instance.command('cg help','Solo se muestran los comandos');deny('LangOverride','Operador: conexión rechazada LangOverride')
         assert yaml.safe_load((translation/'es.yml').read_text())==custom
         record('existing-partial-operator-file-preserved-with-spanish-fallback')
         settings['message-language']='../private-token';reload('Recarga rechazada')
@@ -76,25 +76,33 @@ def main():
         assert all('private-token' not in line for line in instance.transcript)
         record('unsafe-selection-rejected-keeps-active-language-and-denial')
         settings['message-language']='es';settings['operation']['mode']='OBSERVE';settings['behavior']['vpn']['kick-player']=False
-        (translation/'es.yml').write_text('messages:\n  help: 17\n')
+        (translation/'es.yml').write_text('messages:\n  vpn-block: 17\n')
         reload('Recarga rechazada');deny('LangBadType','Operador: conexión rechazada LangBadType')
         record('invalid-template-type-rejects-whole-mode-and-language-draft')
         (translation/'es.yml').write_bytes(b'x'*65537);reload('Recarga rechazada');deny('LangBigFile','Operador: conexión rechazada LangBigFile')
         record('oversized-file-rejected-keeps-active-security-and-custom-template')
         settings['operation']['mode']='ENFORCE';settings['behavior']['vpn']['kick-player']=True;settings['message-language']='community'
-        custom_file=translation/'community.yml';custom_file.write_text('messages:\n  help:\n    - Community help marker\n')
-        reload('Config has been reloaded!');instance.command('cg help','Community help marker');deny('LangCommunity','It looks like you are using')
+        custom_file=translation/'community.yml';custom_file.write_text('help:\n  title: Community help marker\n')
+        reload('Reloaded config.yml and the messages.');instance.command('cg help','Community help marker');deny('LangCommunity','Please turn off your VPN or proxy')
         record('unknown-custom-locale-preserved-with-explicit-english-fallback')
         outside=work/'outside.yml';outside.write_text('private-token');(translation/'linked.yml').symlink_to(outside)
-        settings['message-language']='linked';reload('Reload rejected; active settings preserved.')
-        deny('LangSymlink','It looks like you are using');assert outside.read_text()=='private-token'
+        settings['message-language']='linked';reload('Reload refused; the current settings stay active.')
+        deny('LangSymlink','Please turn off your VPN or proxy');assert outside.read_text()=='private-token'
         assert all('private-token' not in line for line in instance.transcript)
         record('symlink-selected-file-rejected-without-reading-or-overwriting-target')
         settings['message-language']='de';settings['required-positive-flags']=17
-        reload('Reload rejected; active settings preserved.');deny('LangBadPolicy','It looks like you are using')
+        reload('Reload refused; the current settings stay active.');deny('LangBadPolicy','Please turn off your VPN or proxy')
         record('valid-language-with-invalid-policy-does-not-activate-either-draft')
-        settings['required-positive-flags']=1;reload('Konfiguration neu geladen!');deny('LangRestored','Deine Verbindung')
+        settings['required-positive-flags']=1;reload('config.yml und die Texte sind neu geladen.');deny('LangRestored','Bitte schalte dein VPN')
         record('valid-german-reselection-recovers-after-rejected-drafts')
+        # A file of an earlier release: its unchanged default follows the new text, the operator's own text stays, the old file is kept.
+        old_default='&7Deine Verbindung wurde als &bVPN &7eingestuft. Bitte &bdeaktiviere &7das VPN oder kontaktiere den Support.'
+        old_file=yaml.safe_dump({'messages':{'vpn-block':old_default,'geo-block':'Eigener Ländertext %COUNTRY%'}},allow_unicode=True)
+        (translation/'de.yml').write_text(old_file);reload('behält deine eigenen Texte (1)')
+        upgraded=(translation/'de.yml').read_text();assert (translation/'de.yml.bak').read_text()==old_file
+        assert 'Eigener Ländertext %COUNTRY%' in upgraded and 'Regel dieses Servers' in upgraded and old_default not in upgraded
+        deny('LangUpgraded','Bitte schalte dein VPN');reload('config.yml und die Texte sind neu geladen.');assert (translation/'de.yml').read_text()==upgraded
+        record('released-default-file-upgraded-keeping-own-text-and-backup')
         value=instance.command('fixture-webhook status','WH_FIXTURE calls=');assert 'queued=0' in value and 'active=0' in value
         result['guard_idle_at_end']=True
     except Exception:
@@ -104,7 +112,7 @@ def main():
         reservation.close();result['reserved_backend_socket_closed']=True
         if instance is not None:result['console_sha256']=hashlib.sha256((work/'proxy/console.log').read_bytes()).hexdigest()
         (work/'result.json').write_text(json.dumps(result,indent=2)+'\n')
-    assert result['proxy_stopped'] and result['proxy_exit_code']==0 and len(result['cases'])==11
+    assert result['proxy_stopped'] and result['proxy_exit_code']==0 and len(result['cases'])==12
     result['status']='passed';(work/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result),flush=True)
 if __name__=='__main__':main()

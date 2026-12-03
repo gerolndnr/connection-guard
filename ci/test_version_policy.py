@@ -30,6 +30,10 @@ def main():
         git('merge','--no-ff','-qm','Reconcile hotfix','hotfix')
         commit('0.5.0-SNAPSHOT','Next development version')
         assert verify(repo)['latest_stable_is_ancestor'];cases.append('merged hotfix with newer snapshot is accepted')
+        commit('0.5.0-beta.1','Beta of the next version')
+        assert verify(repo)['version']=='0.5.0-beta.1';cases.append('beta of an unreleased version is accepted')
+        commit('0.4.11-rc.1','Candidate for a published version')
+        rejected(repo,'immutable release','pre-release of a published version is rejected')
         commit('0.4.10','Accidental old build version')
         rejected(repo,'older than stable release','old build version after merge is rejected')
         commit('0.4.11','Accidental reuse of published version')
@@ -39,7 +43,7 @@ def main():
         shallow=Path(temp)/'shallow'
         subprocess.run(['git','-c','core.hooksPath=/dev/null','clone','-q','--depth=1',repo.as_uri(),str(shallow)],check=True,capture_output=True,timeout=20)
         rejected(shallow,'complete history','shallow checkout cannot conceal release ancestry')
-    assert len(cases)==6
+    assert len(cases)==8
     print('Version/history regression guards passed: '+str(len(cases)))
     for case in cases:print('PASS '+case)
 

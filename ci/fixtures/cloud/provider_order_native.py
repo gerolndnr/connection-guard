@@ -38,7 +38,7 @@ def main():
     from backend_fixture import Backend, RUNTIMES
     from release_backend_test import Clients
     from release_native_bungee_test import Bungee, RUNTIME, RUNTIME_SHA
-    from release_velocity_test import JAVA, login
+    from release_velocity_test import JAVA, PLAYER, login
     family = 'native-bungee-smoke' if args.platform == 'bungee' else 'backend-smoke'
     work = root / '.runtime' / family / args.fixture
     assert not work.exists()
@@ -177,11 +177,12 @@ def main():
         settings['behavior']['vpn']['kick-player'] = True
         settings['behavior']['geo']['kick-player'] = False
         if args.platform == 'bungee':
-            instance = Bungee(work / 'server', artifact, addon, settings, [], {}, False)
+            instance = Bungee(work / 'server', artifact, addon, settings, [], {}, False, proxy_protocol=True)
         else:
             vanilla_cache = root / '.runtime/startup-smoke/release-v05-master-paper-a/cache'
+            if not vanilla_cache.is_dir(): vanilla_cache = None  # the harness then uses its hash-checked local copy
             instance = Backend(work / 'server', args.platform, artifact, settings, addon,
-                vanilla_cache=vanilla_cache)
+                vanilla_cache=vanilla_cache, proxy_protocol=True)
             with zipfile.ZipFile(root / '.runtime/backend-fixture' / RUNTIMES[args.platform][0]) as archive:
                 _, _, vanilla_name = archive.read('META-INF/download-context').decode().strip().split('\t')
             result['vanilla_sha256'] = digest(vanilla_cache / vanilla_name)
@@ -189,14 +190,14 @@ def main():
         data_dir = work / 'server/plugins/ConnectionGuard'
         language = data_dir / 'translation/de.yml'
         language.write_text('messages:\n  vpn-block: Betreiberblock\n')
-        instance.command('cg reload', 'Konfiguration neu geladen!')
+        instance.command('cg reload', 'config.yml und die Texte sind neu geladen.')
         config = data_dir / 'config.yml'
         local_hash, language_hash = digest(config), digest(language)
         until(lambda: request_snapshot(), 'real native Cloud sync')
         assert request_snapshot()[-1]['status']['mode'] == 'OBSERVE'
         record('real-native-cloud-claim-and-sync-in-observe')
         if args.platform != 'bungee':
-            clients = Clients(instance)
+            clients = Clients(instance, PLAYER)
 
         def admit(name):
             if clients:
@@ -206,14 +207,14 @@ def main():
                 clients.write('close ' + name)
                 clients.wait('CLIENT ' + name + ' end')
             else:
-                assert 'LOGIN_SUCCESS' in login(instance.port, name)
+                assert 'LOGIN_SUCCESS' in login(instance.port, name, PLAYER)
 
         def deny(name):
             if clients:
                 clients.write('connect ' + name)
                 text = clients.denial(name)
             else:
-                text = login(instance.port, name)
+                text = login(instance.port, name, PLAYER)
             assert 'Betreiberblock' in text, text
 
         snap=request_snapshot()[-1]['status']['config']
@@ -234,7 +235,7 @@ def main():
         assert digest(config)==local_hash
         record('native-order-hot-apply-invalidates-cached-negative-and-denies')
         instance.command('cg cloud settings','provider.vpn-failover.order')
-        instance.command('cg reload','Konfiguration neu geladen!')
+        instance.command('cg reload','config.yml und die Texte sind neu geladen.')
         report=until(lambda: request_snapshot()[-1]['status']['config'].get('provider.vpn-failover.order')==['owned-block'],'managed order after native reload')
         assert overlay.read_bytes()==before and digest(config)==local_hash
         deny('CGOrderReload')
@@ -252,7 +253,7 @@ def main():
         admit('CGOrderEmpty')
         with lock: assert state['provider_calls']==2
         # Returning to the same effective chain may reuse its still-valid fact namespace.
-        instance.command('cg clear 127.0.0.1','gelöscht')
+        instance.command('cg clear '+PLAYER,'gelöscht')
         admit('CGOrderCold')
         with lock: assert state['provider_calls']==3
         assert digest(config)==local_hash

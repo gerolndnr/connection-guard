@@ -79,7 +79,7 @@ class PolicyVersionCommandsTest {
             List<String> output = new ArrayList<>();
             OperationsCommands.handle(new String[]{"policy", action, "../secret", "PRIVATE", "PRIVATE"},
                     permission -> permission.equals("connectionguard.command.policy"), output::add);
-            assertEquals(Collections.singletonList(ConnectionGuard.getMessages().getString("ops.permission")), output);
+            assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())), output);
         }
         assertFalse(Files.exists(directory.resolve("access-rules.json"))); assertSame(base, ConnectionGuard.getSettings());
     }

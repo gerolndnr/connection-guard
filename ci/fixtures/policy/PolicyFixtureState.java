@@ -17,12 +17,12 @@ public final class PolicyFixtureState implements AutoCloseable {
   private volatile CompletableFuture<AdmissionResponse> heldAdmission;
   public PolicyFixtureState() {
     provider=ConnectionGuardApi.registerProvider(new ProviderDescriptor("policy-fixture","1",String.join("",Collections.nCopies(64,"b")),true),ip->{
-      if(!ip.equals("127.0.0.1"))throw new IllegalArgumentException("Unexpected fixture IP");
+      if(!ip.equals("192.0.2.44"))throw new IllegalArgumentException("Unexpected fixture IP");
       calls.incrementAndGet(); return CompletableFuture.completedFuture(positive ? DetectionObservation.positive(DetectionMetadata.empty()) : DetectionObservation.negative(DetectionMetadata.empty()));
     });
     observer=ConnectionGuardApi.registerDecisionObserver("policy-observer",o->System.out.println("POLICY_OBS outcome="+o.getOutcome()+" reason="+o.getReason()+" vpn="+o.getVpnCheck()+" geo="+o.getGeoCheck()+" flags="+o.getFlags()));
     admission=ConnectionGuardApi.registerAdmissionHook("policy-admission",request->{
-      if(!request.getIp().equals("127.0.0.1"))throw new IllegalArgumentException("Unexpected fixture IP");
+      if(!request.getIp().equals("192.0.2.44"))throw new IllegalArgumentException("Unexpected fixture IP");
       admissionCalls.incrementAndGet();
       CompletableFuture<AdmissionResponse> pending=heldAdmission;
       if(pending!=null){System.out.println("POLICY_ADMISSION_WAITING");return pending;}
@@ -49,10 +49,10 @@ public final class PolicyFixtureState implements AutoCloseable {
     }
     System.out.println("POLICY_STATUS calls="+calls.get()+" geoCalls="+geoCalls.get()+" actions="+actions.get()+" admissionCalls="+admissionCalls.get()+" runtimeIdle="+ConnectionGuard.getLookupRuntime().isIdle());
   }
-  private GeoResult geo(){return new GeoResult("127.0.0.1","DE","Fixture city","Fixture ISP");}
+  private GeoResult geo(){return new GeoResult("192.0.2.44","DE","Fixture city","Fixture ISP");}
   private final class FixtureGeoProvider implements GeoProvider {
     public CompletableFuture<Optional<GeoResult>> getGeoResult(String ip){
-      if(!ip.equals("127.0.0.1"))throw new IllegalArgumentException("Unexpected fixture IP");geoCalls.incrementAndGet();
+      if(!ip.equals("192.0.2.44"))throw new IllegalArgumentException("Unexpected fixture IP");geoCalls.incrementAndGet();
       CompletableFuture<Optional<GeoResult>> pending=held;
       if(pending!=null){System.out.println("POLICY_GEO_WAITING");return pending;}
       return CompletableFuture.completedFuture(Optional.of(geo()));

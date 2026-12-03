@@ -15,7 +15,7 @@ future feature release**. Installing 0.4.11 does not install those changes.
 3. Determine where that connection's UUID comes from. An offline name-derived UUID,
    an arbitrary forwarded UUID or a Bedrock-style UUID is not authentication.
    For linked accounts, distinguish the canonical linked UUID from an unlinked alias.
-4. On the development build, `/cg doctor` reports configured identity declarations
+4. On the development build, `/cg doctor full` reports configured identity declarations
    and native API availability; it does not authenticate a player or verify network
    forwarding. Missing UUID, missing/failing LuckPerms or an expired permission wait
    supplies no permission grant. The configured unavailable-result policy still applies.

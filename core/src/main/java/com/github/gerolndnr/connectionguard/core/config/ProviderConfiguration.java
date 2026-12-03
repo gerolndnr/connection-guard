@@ -38,7 +38,7 @@ public final class ProviderConfiguration {
     public final boolean intelBootstrapPending;
     public final List<com.github.gerolndnr.connectionguard.core.extensions.ExtensionVpnProvider> extensionProviders;
     public final com.github.gerolndnr.connectionguard.core.extensions.ObserverSettings observers;
-    public final com.github.gerolndnr.connectionguard.core.account.AccountSettings account;
+    public final com.github.gerolndnr.connectionguard.core.player.PlayerIntelSettings playerIntel;
     private final transient Function<String, Object> values;
     private final transient List<String> providerKeys;
     private final transient Path dataDirectory;
@@ -71,7 +71,7 @@ public final class ProviderConfiguration {
         externalAttempts = settings.vpnFailover.maxExternalAttempts;
         hedgeMillis = settings.vpnFailover.hedgeMillis;
         observers = new com.github.gerolndnr.connectionguard.core.extensions.ObserverSettings(value);
-        account = new com.github.gerolndnr.connectionguard.core.account.AccountSettings(value);
+        playerIntel = new com.github.gerolndnr.connectionguard.core.player.PlayerIntelSettings(value);
         LocalDataSettings local = new LocalDataSettings(value);
         localUpdateHours = local.updateHours;
         intelSettings = new IntelSettings(value);
@@ -210,7 +210,9 @@ public final class ProviderConfiguration {
         try {
             String input = "schema11-proxy-blackbox-confirmation:" + failover + ":" + externalAttempts + ":" + threshold + ":" + keys + ":" + new com.google.gson.Gson().toJson(providers)
                     + ":" + id + ":" + new com.google.gson.Gson().toJson(geo);
-            // Keep CONFIGURED cache namespaces byte-compatible; a quota does not invalidate valid evidence.
+            // 0.6.2 cached racing verdicts and did not distinguish hedged and sequential failover.
+            if (failover) input = "ordered-failover-v1:" + hedgeMillis + ":" + input;
+            // Changing the daily quota alone does not invalidate valid evidence.
             // LOCAL_ONLY must never reuse API evidence collected under the other policy.
             if (!apiPolicy.allowsExternal()) input = "local-only-v1:" + input;
             byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));

@@ -17,7 +17,7 @@ class IpQualityScoreConfigurationTest {
         assertEquals(1, configured.providers.size()); assertInstanceOf(IpQualityScoreVpnProvider.class, configured.providers.get(0));
         assertEquals(Integer.valueOf(30), configured.dayBudgets.get("IpQualityScoreVpnProvider#0"));
         assertEquals(Integer.valueOf(5), configured.minuteBudgets.get("IpQualityScoreVpnProvider#0"));
-        assertTrue(configured.settings.warnings.stream().anyMatch(w -> w.contains("not the account monthly balance")));
+        assertTrue(configured.settings.warnings.stream().anyMatch(w -> w.contains("not the account's monthly balance")));
     }
     @Test void changedKeyOrRequestOptionsCannotReusePreviousSourceCacheNamespace() {
         Map<String,Object> value = values(); String original = draft(value).cacheNamespace;
@@ -33,6 +33,6 @@ class IpQualityScoreConfigurationTest {
             Exception error = assertThrows(IllegalArgumentException.class, () -> draft(changed)); assertFalse(error.getMessage().contains("synthetic-private"));
         }
         Map<String,Object> changed = values(); changed.put("provider.vpn.ipqualityscore.strictness", 2);
-        assertTrue(draft(changed).settings.warnings.stream().anyMatch(w -> w.contains("false-positive risk")));
+        assertTrue(draft(changed).settings.warnings.stream().anyMatch(w -> w.contains("flags more players by mistake")));
     }
 }

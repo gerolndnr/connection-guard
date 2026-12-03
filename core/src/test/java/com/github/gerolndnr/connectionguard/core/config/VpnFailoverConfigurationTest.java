@@ -60,7 +60,7 @@ class VpnFailoverConfigurationTest {
         ProviderConfiguration result = draft(keyed(), "vpnapi", "iphub");
         assertTrue(result.failover); assertEquals(1, result.threshold); assertEquals(16, result.externalAttempts);
         assertTrue(result.settings.observe); assertEquals(Arrays.asList("vpnapi", "iphub"), result.keys);
-        assertTrue(result.settings.warnings.stream().anyMatch(w -> w.contains("effective threshold 1")));
+        assertTrue(result.settings.warnings.stream().anyMatch(w -> w.contains("first source that answers")));
     }
     @Test void disablingRestoresOriginalOrderAndStoredConsensusThreshold() {
         Map<String, Object> values = keyed(); values.put("provider.vpn-failover.enabled", false);
@@ -111,6 +111,17 @@ class VpnFailoverConfigurationTest {
         assertNotEquals(original.cacheNamespace, draft(values, "iphub", "vpnapi").cacheNamespace);
         values.put("provider.vpn-failover.enabled", false);
         assertNotEquals(original.cacheNamespace, draft(values, "iphub", "vpnapi").cacheNamespace);
+    }
+    @Test void onlyActiveHedgingChangesTheCacheNamespace() {
+        Map<String, Object> values = keyed();
+        String sequential = draft(values, "iphub", "vpnapi").cacheNamespace;
+        values.put("provider.vpn-failover.hedge-ms", 300);
+        assertNotEquals(sequential, draft(values, "iphub", "vpnapi").cacheNamespace);
+
+        values.put("provider.vpn-failover.enabled", false);
+        String parallel = draft(values, "iphub", "vpnapi").cacheNamespace;
+        values.remove("provider.vpn-failover.hedge-ms");
+        assertEquals(parallel, draft(values, "iphub", "vpnapi").cacheNamespace);
     }
     @Test void invalidSwitchOrderAndBudgetAreRejectedWithoutExposingValues() {
         for (Object bad : Arrays.asList("synthetic-private-invalid", 1)) {

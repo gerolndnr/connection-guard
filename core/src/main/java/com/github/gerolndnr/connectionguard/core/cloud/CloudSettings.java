@@ -13,37 +13,48 @@ public final class CloudSettings {
     public static final String DEFAULT_ENDPOINT = "https://api.connectionguard.net";
     public static final String ENV_SWITCH = "CONNECTIONGUARD_CLOUD";
     public static final String PROPERTY_SWITCH = "connectionguard.cloud";
+    /** Local development and CI: points a fresh installation at a loopback Cloud before any config.yml exists. */
+    public static final String PROPERTY_ENDPOINT = "connectionguard.cloud.endpoint";
 
     public final boolean enabled;
     public final boolean errorReports;
     /** Network signals for Connection Guard Intel: prefixes and counts, never addresses or players. */
     public final boolean contributeSignals;
     public final boolean automaticSignals;
+    /** Player Intelligence contributions of a linked server (logins of verified accounts, ban plugin punishments). */
+    public final boolean contributePlayerIntel;
     /** Why the cloud is off, or null when enabled. */
     public final String disabledBy;
     public final URI endpoint;
     public final String networkToken;
 
-    private CloudSettings(boolean enabled, String disabledBy, URI endpoint, String networkToken, boolean reports, boolean signals, boolean automaticSignals) {
+    private CloudSettings(boolean enabled, String disabledBy, URI endpoint, String networkToken, boolean reports, boolean signals, boolean automaticSignals, boolean playerIntel) {
         this.enabled = enabled; this.errorReports = enabled && reports; this.disabledBy = disabledBy; this.endpoint = endpoint; this.networkToken = networkToken;
-        this.contributeSignals = enabled && signals; this.automaticSignals = automaticSignals;
+        this.contributeSignals = enabled && signals; this.automaticSignals = automaticSignals; this.contributePlayerIntel = enabled && playerIntel;
     }
 
     public static CloudSettings read(Function<String, Object> value, Function<String, String> environment, boolean disabledByCommand) {
-        URI endpoint = endpoint(GuardSettings.string(value, "cloud.endpoint", DEFAULT_ENDPOINT));
+        String override = environment.apply(PROPERTY_ENDPOINT);
+        URI endpoint = endpoint(override != null && !override.trim().isEmpty() ? override.trim()
+                : GuardSettings.string(value, "cloud.endpoint", DEFAULT_ENDPOINT));
         String token = GuardSettings.string(value, "cloud.network-token", "").trim();
         if (!token.isEmpty() && !token.matches("cgn_[A-Za-z0-9_-]{32,64}")) throw new IllegalArgumentException("cloud.network-token is malformed (value redacted).");
         boolean reports = GuardSettings.bool(value, "cloud.error-reports", true);
         Object signalChoice = value.apply("cloud.contribute-signals");
         boolean automaticSignals = signalChoice == null || "auto".equalsIgnoreCase(String.valueOf(signalChoice).trim());
         boolean signals = automaticSignals || GuardSettings.bool(value, "cloud.contribute-signals", false);
+        // On by default: what a network contributes is its owner's choice in the dashboard, and existing links take
+        // part only once an owner or admin accepted the agreement that covers it. "auto" reads as the default.
+        Object intelChoice = value.apply("cloud.contribute-player-intel");
+        boolean playerIntel = intelChoice == null || "auto".equalsIgnoreCase(String.valueOf(intelChoice).trim())
+                || GuardSettings.bool(value, "cloud.contribute-player-intel", true);
         String env = environment.apply(ENV_SWITCH);
         String property = environment.apply(PROPERTY_SWITCH);
-        if (isOff(env)) return new CloudSettings(false, "environment variable " + ENV_SWITCH, endpoint, token, reports, signals, automaticSignals);
-        if (isOff(property)) return new CloudSettings(false, "system property " + PROPERTY_SWITCH, endpoint, token, reports, signals, automaticSignals);
-        if (!GuardSettings.bool(value, "cloud.enabled", true)) return new CloudSettings(false, "cloud.enabled: false", endpoint, token, reports, signals, automaticSignals);
-        if (disabledByCommand) return new CloudSettings(false, "/cg cloud disable", endpoint, token, reports, signals, automaticSignals);
-        return new CloudSettings(true, null, endpoint, token, reports, signals, automaticSignals);
+        if (isOff(env)) return new CloudSettings(false, "environment variable " + ENV_SWITCH, endpoint, token, reports, signals, automaticSignals, playerIntel);
+        if (isOff(property)) return new CloudSettings(false, "system property " + PROPERTY_SWITCH, endpoint, token, reports, signals, automaticSignals, playerIntel);
+        if (!GuardSettings.bool(value, "cloud.enabled", true)) return new CloudSettings(false, "cloud.enabled: false", endpoint, token, reports, signals, automaticSignals, playerIntel);
+        if (disabledByCommand) return new CloudSettings(false, "/cg cloud disable", endpoint, token, reports, signals, automaticSignals, playerIntel);
+        return new CloudSettings(true, null, endpoint, token, reports, signals, automaticSignals, playerIntel);
     }
 
     public static CloudSettings read(Function<String, Object> value, boolean disabledByCommand) {

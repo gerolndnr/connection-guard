@@ -17,7 +17,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Supplier;
 import com.github.gerolndnr.connectionguard.core.lookup.*;
@@ -155,7 +157,6 @@ public class ConnectionGuard {
     private static final ApiLookupBudget apiBudget = new ApiLookupBudget();
     public static ApiLookupBudget.View apiBudgetStatus() { return apiBudget.snapshot(); }
     public static String apiLookupStatus() { return "API lookup policy=" + apiPolicy.mode + "; " + apiBudget.snapshot().describe(); }
-    private static final java.util.concurrent.atomic.AtomicLong nextHostingNotice = new java.util.concurrent.atomic.AtomicLong();
     private static boolean failover;
     private static volatile Map<String, String> selectedHealthIds = Collections.emptyMap();
     private static boolean geoDisabled;
@@ -164,6 +165,10 @@ public class ConnectionGuard {
     private static long hedgeMillis;
     private static volatile com.github.gerolndnr.connectionguard.core.local.TorExitList tor;
     public static String torStatus() { return tor == null ? "Tor local layer unavailable" : tor.describe(); }
+    public static boolean torLayer() { return tor != null; }
+    /** {exits, fetchedAt, refreshFailed} of the Tor exit list; null without one. */
+    public static long[] torList() { return tor == null ? null : tor.status(); }
+    public static com.github.gerolndnr.connectionguard.core.lookup.ApiLookupBudget.View apiBudget() { return apiBudget.snapshot(); }
     public static void startTorRefresh() { if (tor != null) tor.start(); }
     private static final UncheckedVpnAdmissions uncheckedVpnAdmissions = new UncheckedVpnAdmissions();
     public static UncheckedVpnAdmissions uncheckedVpnAdmissions() { return uncheckedVpnAdmissions; }
@@ -232,7 +237,8 @@ public class ConnectionGuard {
         apiPolicy = draft.apiPolicy; apiBudget.configure(draft.apiPolicy.dailyBudget);
         com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.configure(draft.observers);
         com.github.gerolndnr.connectionguard.core.commands.LocalDataCommands.configure(draft);
-        com.github.gerolndnr.connectionguard.core.account.AccountIntelligence.configure(draft.account);
+        com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.configure(draft.playerIntel);
+        com.github.gerolndnr.connectionguard.core.notice.RecentDecisions.open(draft.dataPath);
     }
     private static volatile GuardSettings settings = GuardSettings.defaults();
     public static synchronized GuardSettings getSettings() { return rules == null ? settings : rules.effective(settings); }
@@ -258,8 +264,9 @@ public class ConnectionGuard {
     public static synchronized com.github.gerolndnr.connectionguard.core.admission.LoginAdmission admitLogin(String ip, boolean vpnExempt, boolean geoExempt, boolean observe) {
         com.github.gerolndnr.connectionguard.core.admission.AdmissionController current = admission;
         com.github.gerolndnr.connectionguard.core.admission.LoginAdmission result = current.admit(ip, !vpnExempt || !geoExempt, observe);
-        if (result.shouldAlert() && logger != null) logger.warning("Lookup admission skipped: " + result.getReason()
-                + " retryMs=" + result.getRetryMillis() + "; " + current.describe());
+        if (result.shouldAlert() && logger != null) logger.warning(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(getMessages().text(
+                "notify.admission-" + (result.getReason() == null ? "limit" : result.getReason().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')),
+                com.github.gerolndnr.connectionguard.core.messages.Lines.span(getMessages(), Math.max(1000, result.getRetryMillis())))));
         return result;
     }
     public static String admissionStats() { return admission.describe(); }
@@ -284,7 +291,7 @@ public class ConnectionGuard {
     public static void setProviderBudget(String provider, int day, int minute) {
         health.computeIfAbsent(quotaKey(provider), key -> new ProviderHealth()).budgets(day, minute);
     }
-    public static synchronized void shutdown() { com.github.gerolndnr.connectionguard.core.http.AnnouncedLimits.clear(); apiPolicy = com.github.gerolndnr.connectionguard.core.config.ApiLookupPolicy.defaults(); apiBudget.reset(); com.github.gerolndnr.connectionguard.core.commands.MigrationCommands.shutdown(); com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(null); clearProxyCheckHandoffs(); uncheckedVpnAdmissions.close(); stopPolicyShadow(); policyObservationCapture.close(); decisionLeases.reset(); rules = null; com.github.gerolndnr.connectionguard.core.cloud.CloudSync.shutdown(); if (tor != null) { tor.close(); tor = null; } lookupRuntime.close(); com.github.gerolndnr.connectionguard.core.commands.LocalDataCommands.shutdown(); com.github.gerolndnr.connectionguard.core.extensions.AdmissionHooks.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.ExtensionRegistry.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.shutdown(); com.github.gerolndnr.connectionguard.core.account.AccountIntelligence.shutdown(); }
+    public static synchronized void shutdown() { com.github.gerolndnr.connectionguard.core.notice.RecentDecisions.close(); com.github.gerolndnr.connectionguard.core.http.AnnouncedLimits.clear(); apiPolicy = com.github.gerolndnr.connectionguard.core.config.ApiLookupPolicy.defaults(); apiBudget.reset(); com.github.gerolndnr.connectionguard.core.commands.MigrationCommands.shutdown(); com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(null); clearProxyCheckHandoffs(); uncheckedVpnAdmissions.close(); stopPolicyShadow(); policyObservationCapture.close(); decisionLeases.reset(); rules = null; com.github.gerolndnr.connectionguard.core.cloud.CloudSync.shutdown(); if (tor != null) { tor.close(); tor = null; } lookupRuntime.close(); com.github.gerolndnr.connectionguard.core.commands.LocalDataCommands.shutdown(); com.github.gerolndnr.connectionguard.core.extensions.AdmissionHooks.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.ExtensionRegistry.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.shutdown(); com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.shutdown(); }
 
     private static ArrayList<VpnProvider> vpnProviders;
     private static GeoProvider geoProvider;
@@ -302,7 +309,7 @@ public class ConnectionGuard {
         if(cacheProvider==null)return;
         try { if(!Boolean.TRUE.equals(cacheProvider.disband().get(5,TimeUnit.SECONDS)))throw new IllegalStateException(); }
         catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
-        catch(Exception failure){if(logger!=null)logger.warning("Cache shutdown did not finish; recent cache facts may need another lookup after restart (details redacted).");}
+        catch(Exception failure){if(logger!=null)logger.warning("The cache did not close in time. Some recent answers may be looked up again after the restart.");}
     }
 
     static void initializeCache(long timeout, TimeUnit unit) {
@@ -336,7 +343,8 @@ public class ConnectionGuard {
             if (!runtime.isOpen() || elapsed(started) >= limits.deadlineMillis) return CompletableFuture.completedFuture(timedOut.get());
             if (cached.isPresent()) { cached.get().setFromCache(true); return CompletableFuture.completedFuture(cached.get()); }
             CompletableFuture<?> completed;
-            if (ordered) completed = failoverChain(ipAddress, providers, sources, runtime, started, 0, 0, attempts, hedge);
+            if (ordered) completed = failoverChain(ipAddress, providers, sources, runtime, started, 0, 0, attempts, hedge,
+                    CompletableFuture.completedFuture(true));
             else {
                 List<CompletableFuture<?>> jobs = new ArrayList<>();
                 for (int i = 0; i < providers.size(); i++) jobs.add(vpnSource(ipAddress, providers.get(i), i, sources, runtime, started));
@@ -356,41 +364,52 @@ public class ConnectionGuard {
                 cutoff -> aggregate(ipAddress, providers, threshold, sources, started, FailureReason.TIMEOUT, cutoff, ordered));
     }
 
-    /**
-     * Sources in order; the first concrete voting answer decides. A network source that has not answered after `hedge`
-     * milliseconds is joined by the next one instead of being waited out, so hanging services cost about one HTTP
-     * timeout plus a few hedge steps rather than one timeout each. Completes true once an answer decided, false when
-     * every started source finished without one.
-     */
-    private static CompletableFuture<Boolean> failoverChain(String ip, List<VpnProvider> providers, AtomicReferenceArray<CompletedSource> sources,
-            LookupRuntime runtime, long started, int index, int sent, int maximum, long hedge) {
-        if (index >= providers.size() || sent >= maximum || elapsed(started) >= runtime.getSettings().deadlineMillis) return CompletableFuture.completedFuture(false);
+    /** Overlap slow requests, then use the first usable vote in configured order. */
+    private static CompletableFuture<Void> failoverChain(String ip, List<VpnProvider> providers, AtomicReferenceArray<CompletedSource> sources,
+            LookupRuntime runtime, long started, int index, int sent, int maximum, long hedge, CompletableFuture<Boolean> needed) {
+        if (index >= providers.size() || sent >= maximum || elapsed(started) >= runtime.getSettings().deadlineMillis
+                || !needed.getNow(true)) return CompletableFuture.completedFuture(null);
         VpnProvider provider = providers.get(index);
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        java.util.concurrent.atomic.AtomicReference<CompletableFuture<Boolean>> next = new java.util.concurrent.atomic.AtomicReference<>();
-        CompletableFuture<CompletedSource> call = vpnSource(ip, provider, index, sources, runtime, started);
-        // Starts the rest of the chain once; it settles this step when it decided or when this source also gave nothing.
-        java.util.function.IntConsumer advance = transmitted -> {
-            CompletableFuture<Boolean> rest = new CompletableFuture<>();
-            if (!next.compareAndSet(null, rest)) return;
-            failoverChain(ip, providers, sources, runtime, started, index + 1, sent + transmitted, maximum, hedge).whenComplete((decided, error) -> {
-                // Marked done first: whichever of the two sides finishes last then sees the other one finished.
-                rest.complete(Boolean.TRUE.equals(decided));
-                if (Boolean.TRUE.equals(decided)) result.complete(true);
-                else if (call.isDone()) result.complete(false);
+        CompletableFuture<CompletedSource> call = vpnSource(ip, provider, index, sources, runtime, started).exceptionally(error -> null);
+        // A speculative answer only votes when every earlier source gave no usable verdict.
+        // Check freshness at that point, as the answer may have been waiting for its turn.
+        CompletableFuture<Boolean> needsNext = needed.thenCompose(use -> use
+                ? call.thenApply(source -> !canDecide(source))
+                : CompletableFuture.completedFuture(false));
+        AtomicBoolean advanced = new AtomicBoolean();
+        CompletableFuture<Void> rest = new CompletableFuture<>();
+        Runnable advance = () -> {
+            if (!needsNext.getNow(true) || !advanced.compareAndSet(false, true)) return;
+            boolean pending = !call.isDone();
+            CompletedSource source = call.getNow(null);
+            // Reserve a slot for an in-flight external request, which may still transmit.
+            int transmitted = !provider.isLocal() && (pending || source != null && source.attempted) ? 1 : 0;
+            failoverChain(ip, providers, sources, runtime, started, index + 1, sent + transmitted, maximum, hedge, needsNext)
+                    .whenComplete((ignored, error) -> {
+                if (error == null) rest.complete(null);
+                else rest.completeExceptionally(error);
             });
         };
-        call.whenComplete((completed, error) -> {
-            if (completed != null && completed.vote.isVoting() && completed.vote.getStatus() != ProviderVote.Status.UNKNOWN) { result.complete(true); return; }
-            CompletableFuture<Boolean> rest = next.get();
-            if (rest == null) advance.accept(completed != null && completed.attempted && !provider.isLocal() ? 1 : 0);
-            else if (rest.isDone()) result.complete(false);
+        // If a speculative request fails, the next request can start without waiting for earlier sources.
+        if (!needed.isDone()) call.thenAccept(source -> {
+            if (!canDecide(source)) advance.run();
         });
-        if (hedge > 0 && !provider.isLocal() && !call.isDone()) {
-            try { runtime.schedule(() -> { if (!call.isDone()) advance.accept(1); }, hedge); }
-            catch (java.util.concurrent.RejectedExecutionException closed) { /* the chain continues when the call settles */ }
+        if (hedge > 0 && !provider.isLocal() && index + 1 < providers.size() && sent + 1 < maximum && !call.isDone()) {
+            try {
+                ScheduledFuture<?> timer = runtime.schedule(() -> { if (!call.isDone()) advance.run(); }, hedge);
+                call.whenComplete((ignored, error) -> timer.cancel(false));
+            } catch (RejectedExecutionException closed) { /* The chain continues when the call settles. */ }
         }
-        return result;
+        return needsNext.thenCompose(next -> {
+            if (!next) return CompletableFuture.completedFuture(null);
+            advance.run();
+            return rest;
+        });
+    }
+
+    private static boolean canDecide(CompletedSource source) {
+        return source != null && source.vote.isVoting() && source.vote.getStatus() != ProviderVote.Status.UNKNOWN
+                && source.vote.isFresh(System.currentTimeMillis());
     }
     private static CompletableFuture<CompletedSource> vpnSource(String ipAddress, VpnProvider provider, int index,
             AtomicReferenceArray<CompletedSource> sources, LookupRuntime runtime, long started) {
@@ -432,9 +451,8 @@ public class ConnectionGuard {
                         }
                     }
                     if (valid && status == ProviderVote.Status.NEGATIVE && Boolean.TRUE.equals(answer.get().getDetails().get(DetectionDetails.Type.HOSTING))) {
-                        long now = System.currentTimeMillis(), next = nextHostingNotice.get();
-                        if (logger != null && now >= next && nextHostingNotice.compareAndSet(next, now + 30000))
-                            logger.info("Hosting-only evidence observed; no default denial. Review provider votes in /cg explain and linked dashboard events.");
+                        // Counted for /cg stats; a console line per hosting login was noise without a next step.
+                        com.github.gerolndnr.connectionguard.core.notice.LoginTally.hosting();
                     }
                     CompletedSource completed = new CompletedSource(new ProviderVote(name, status, reason, elapsed(started), valid ? answer.get().getDetails() : DetectionDetails.empty(),
                             valid ? answer.get().getValidUntil() : 0, valid ? answer.get().getSourceVersion() : null, provider.isVoting()),
@@ -493,6 +511,8 @@ public class ConnectionGuard {
                 if (vote.getStatus() == ProviderVote.Status.POSITIVE) positive++;
             }
             if (source != null && vote.getReason() != FailureReason.STALE_DATA && source.operator.isPresent()) operator = source.operator;
+            // Exclude answers asked speculatively after the deciding provider from policy evidence and the cache.
+            if (ordered && complete > 0) break;
         }
         VpnResult result = new VpnResult(ip, false, operator);
         result.setStatus(positive >= threshold ? ProviderVote.Status.POSITIVE
@@ -604,7 +624,8 @@ public class ConnectionGuard {
         if (admission != FailureReason.NONE) {
             ApiLookupBudget.View budget = apiBudgetStatus();
             if (external && admission == FailureReason.BUDGET_EXHAUSTED && budget.limit > 0 && budget.reserved >= budget.limit) {
-                if (apiBudget.claimAlert() && logger != null) logger.warning("Connection Guard daily API budget exhausted; cache/local evidence and configured failure policy remain active. " + apiLookupStatus() + ". Check /cg doctor.");
+                if (apiBudget.claimAlert() && logger != null) logger.warning(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(
+                        getMessages().text("notify.budget-used", budget.reserved, budget.limit)));
             } else alertProvider(name, state, admission);
             bounded.completeExceptionally(new LookupException(admission)); return bounded;
         }
@@ -614,6 +635,7 @@ public class ConnectionGuard {
             timeout.cancel(false);
             state.record(error == null ? FailureReason.NONE : LookupException.reason(error), error, runtime.getSettings());
             if (error != null) alertProvider(name, state, LookupException.reason(error));
+            else recovered(name, state);
             if (error == null) bounded.complete(answer); else bounded.completeExceptionally(error);
         });
         try {
@@ -632,9 +654,21 @@ public class ConnectionGuard {
         } catch (RuntimeException error) { outcome.completeExceptionally(error); }
         return bounded;
     }
+    /** One line when a source stops answering; its later failures stay quiet until it is back. */
     private static void alertProvider(String name, ProviderHealth state, FailureReason reason) {
-        if (logger != null && state.claimAlert()) logger.warning("Connection Guard provider unavailable; protection degraded: provider=" + name + " reason=" + reason
-                + "; " + state.describe() + ". Check /cg doctor and dashboard; configured failover/failure policy applies.");
+        if (logger == null || !state.claimOutage(System.currentTimeMillis())) return;
+        com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages = getMessages();
+        logger.warning(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(messages.text("notify.source-down",
+                com.github.gerolndnr.connectionguard.core.messages.SourceNames.of(quotaKey(name)),
+                messages.getString("explain.reason-" + reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')))));
+    }
+    /** One line when a source that stopped answers again. */
+    private static void recovered(String name, ProviderHealth state) {
+        long out = state.claimRecovery(System.currentTimeMillis());
+        if (out == 0 || logger == null) return;
+        com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages = getMessages();
+        logger.info(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(messages.text("notify.source-back",
+                com.github.gerolndnr.connectionguard.core.messages.SourceNames.of(quotaKey(name)), com.github.gerolndnr.connectionguard.core.messages.Lines.span(messages, out))));
     }
     private static int stricterBudget(int first, int second) { return first == 0 ? second : second == 0 ? first : Math.min(first, second); }
     public static String providerId(VpnProvider provider, int index) { return providerName(provider) + (provider.stableSourceId() ? "" : "#" + index); }

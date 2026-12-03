@@ -12,6 +12,7 @@ public final class VelocityAddon {
     private final ProxyServer server;
     private volatile boolean live;
     private AdmissionRegistration registration;
+    private LibertyBansFeed feed;
     @Inject public VelocityAddon(ProxyServer server) { this.server=server; }
     @Subscribe public void initialize(ProxyInitializeEvent event) {
         PluginContainer container=server.getPluginManager().getPlugin("libertybans").orElse(null);
@@ -19,6 +20,7 @@ public final class VelocityAddon {
         boolean selected=nativePlugin!=null && nativePlugin.getClass().getName().equals("space.arim.libertybans.env.velocity.plugin.VelocityPlugin") && container.getDescription().getVersion().filter("1.1.4"::equals).isPresent();
         live=true;
         registration=ConnectionGuardApi.registerAdmissionHook(LibertyBansReader.ID,new LibertyBansReader(selected?nativePlugin.getClass().getClassLoader():null,()->live && selected));
+        feed=selected?LibertyBansFeed.start(nativePlugin.getClass().getClassLoader()):null;
     }
-    @Subscribe public void shutdown(ProxyShutdownEvent event) { live=false; if(registration!=null) registration.close(); }
+    @Subscribe public void shutdown(ProxyShutdownEvent event) { live=false; if(feed!=null) feed.close(); if(registration!=null) registration.close(); }
 }

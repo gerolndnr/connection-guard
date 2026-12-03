@@ -1,0 +1,127 @@
+name: Release list
+
+# Signs release-index/releases.json and publishes it to the branch `release-index`, which intel.connectionguard.net
+# serves as /releases.json and /releases.json.sig for update notices and /cg update.
+# Started by hand on master; the environment `release` holds the signing key and asks the owner to approve each run.
+# Every release that is new to the list is rebuilt from its tag first and must match the published JAR bit for bit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-index
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Rebuild, verify, sign and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write      # push the branch release-index
+      id-token: write      # build provenance for rebuilt JARs
+      attestations: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the list source
+        run: |
+          python3 ci/release_index.py check
+          python3 ci/test_release_index.py
+
+      - name: Read the published list
+        id: published
+        run: |
+          set +e
+          git ls-remote --exit-code --heads origin release-index > /dev/null
+          found=$?
+          set -e
+          case "$found" in
+            0) git fetch -q origin release-index && git show FETCH_HEAD:releases.json > "$RUNNER_TEMP/published.json" ;;
+            2) : > "$RUNNER_TEMP/published.json" ;;
+            *) echo "::error::Cannot read the branch release-index"; exit 1 ;;
+          esac
+          python3 ci/release_index.py new --published "$RUNNER_TEMP/published.json" > "$RUNNER_TEMP/new-versions.txt"
+          echo "count=$(grep -c . "$RUNNER_TEMP/new-versions.txt" || true)" >> "$GITHUB_OUTPUT"
+          echo "Releases new to the list: $(tr '\n' ' ' < "$RUNNER_TEMP/new-versions.txt")"
+
+      - name: Install Java toolchains
+        if: steps.published.outputs.count != '0'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+            21
+          cache: gradle
+
+      - name: Rebuild new releases from their tags
+        if: steps.published.outputs.count != '0'
+        run: |
+          mkdir -p "$HOME/.gradle" "$RUNNER_TEMP/rebuilt"
+          cat >> "$HOME/.gradle/gradle.properties" <<'EOF'
+          org.gradle.java.installations.auto-download=false
+          org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64
+          EOF
+          # The versions come on descriptor 3 and Gradle reads /dev/null: Gradle reads stdin, and fed the list it swallowed
+          # every version after the first.
+          while read -r version <&3; do
+            git rev-parse -q --verify "refs/tags/$version^{commit}" > /dev/null || { echo "::error::Tag $version is missing"; exit 1; }
+            tree="$RUNNER_TEMP/tag-$version"
+            git worktree add -q --detach "$tree" "refs/tags/$version"
+            printf '%s  %s\n' 'cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8' \
+              "$tree/gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
+            (cd "$tree" && ./gradlew --no-daemon --console=plain shadowJar < /dev/null)
+            cp "$tree/build/libs/connection-guard-$version-all.jar" "$RUNNER_TEMP/rebuilt/"
+            echo "Rebuilt $version from $(git rev-parse "refs/tags/$version^{commit}"): $(sha256sum "$RUNNER_TEMP/rebuilt/connection-guard-$version-all.jar" | cut -d' ' -f1)"
+          done 3< "$RUNNER_TEMP/new-versions.txt"
+          expected=$(grep -c . "$RUNNER_TEMP/new-versions.txt"); built=$(find "$RUNNER_TEMP/rebuilt" -name '*.jar' | wc -l)
+          [ "$built" -eq "$expected" ] || { echo "::error::Rebuilt $built of $expected new releases"; exit 1; }
+
+      - name: Verify every JAR and sign the list
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 ci/release_index.py build --published "$RUNNER_TEMP/published.json" \
+            --rebuilt "$RUNNER_TEMP/rebuilt" --out "$RUNNER_TEMP/dist"
+
+      # Only after the rebuilt bytes matched the published JARs: the attestation names this run, which built them
+      # from the tags listed in its log.
+      - name: Record build provenance for the rebuilt JARs
+        if: steps.published.outputs.count != '0'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/rebuilt/*.jar
+
+      - name: Keep the signed list
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-list-${{ github.run_id }}
+          path: ${{ runner.temp }}/dist/
+          retention-days: 90
+
+      # The branch holds exactly one commit: the latest signed list.
+      - name: Publish to the branch release-index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          issued=$(python3 -c 'import json; print(json.load(open("releases.json"))["issued"])')
+          git init -q -b release-index
+          git -c user.name="release list" -c user.email="actions@users.noreply.github.com" add releases.json releases.json.sig
+          git -c user.name="release list" -c user.email="actions@users.noreply.github.com" commit -q -m "Release list issued $issued"
+          for attempt in 1 2 3; do
+            git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git" release-index && exit 0
+            sleep $((attempt * 20))
+          done
+          exit 1

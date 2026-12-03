@@ -17,7 +17,7 @@ public final class PolicyCommands {
     public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> reply) {
         if (args.length == 0 || !args[0].equalsIgnoreCase("policy")) return false;
         MessageCatalog messages = ConnectionGuard.getMessages();
-        if (!permission.test("connectionguard.command.policy")) { reply.accept(messages.getString("ops.permission")); return true; }
+        if (!permission.test("connectionguard.command.policy")) { reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(messages)); return true; }
         if (args.length >= 2 && args[1].equalsIgnoreCase("capture")) return capture(args, permission, reply, messages);
         if (args.length >= 2 && Arrays.asList("status", "history", "inspect", "activate", "rollback", "release").contains(args[1].toLowerCase(Locale.ROOT)))
             return versions(args, permission, reply, messages);
@@ -75,7 +75,7 @@ public final class PolicyCommands {
         if (args.length < 3 || args.length > 5) { reply.accept(messages.getString("ops.policy-capture-usage")); return true; }
         String operation = args[2].toLowerCase(Locale.ROOT);
         boolean write = Arrays.asList("start", "stop", "clear", "discard").contains(operation);
-        if (write && !permission.test("connectionguard.command.policy.capture")) { reply.accept(messages.getString("ops.permission")); return true; }
+        if (write && !permission.test("connectionguard.command.policy.capture")) { reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(messages)); return true; }
         try {
             PolicyObservationCapture.View view;
             if (operation.equals("start")) {
@@ -116,7 +116,7 @@ public final class PolicyCommands {
     private static boolean versions(String[] args, Predicate<String> permission, Consumer<String> reply, MessageCatalog messages) {
         String operation = args[1].toLowerCase(Locale.ROOT);
         boolean write = Arrays.asList("activate", "rollback", "release").contains(operation);
-        if (write && !permission.test("connectionguard.command.policy.activate")) { reply.accept(messages.getString("ops.permission")); return true; }
+        if (write && !permission.test("connectionguard.command.policy.activate")) { reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(messages)); return true; }
         try {
             if (operation.equals("inspect") && args.length == 3) {
                 PolicyReplay.Snapshot candidate;

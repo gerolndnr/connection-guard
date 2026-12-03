@@ -18,11 +18,32 @@ cloud:
   # linked: per IPv4 /24 or IPv6 /48 prefix, counts of logins, accounts, VPN results, refusals, bans
   # and operator allowances.
   # Never a full address, account, name or rule. Kept 7 days. See docs/CLOUD.md#network-signals.
+  # On Velocity this includes connection-probe counts: how often each measured connection trait
+  # occurred on logins judged VPN, hosting or clean. Counts only, never a single login.
   # auto: on for new links, off for links that already existed when upgrading.
   # true: explicitly opt in even for an existing link; false: always off.
   contribute-signals: auto
+  # Player Intelligence contributions, only once this server is linked and an owner or admin of the
+  # network accepted the agreement: for verified accounts the login (name, signed skin, and the
+  # address for alt-account counts, hashed at once), and bans, mutes, warnings and kicks from
+  # LiteBans, AdvancedBan, BanManager or the LibertyBans addon as type, duration and category.
+  # Never the reason text or staff names. The network can also turn this off in the dashboard.
+  # See docs/PLAYER_INTELLIGENCE.md#contributions.
+  contribute-player-intel: true
   # Join a network directly (fleets, hosting panels). Create the token in the dashboard.
   network-token: ""
+updates:
+  # Connection Guard tells the console and staff (permission connectionguard.notify.update) when a new
+  # version is out. The signed release list comes over connections the server already makes: from
+  # intel.connectionguard.net while Intel is on, else from the Cloud endpoint; with both off, only
+  # /cg update check asks. Nothing is downloaded until you run /cg update install. See docs/UPDATES.md.
+  notify: true
+  # stable, or beta to also be told about pre-releases.
+  channel: stable
+  # Prepare updates on their own with /cg update auto off|security|all. A prepared update is verified
+  # against the signed release list and loads at your next restart; nothing ever restarts by itself.
+  # To fix the choice in this file instead (fleets, hosting panels), set it here:
+  # auto: security
 identity:
   # Only enable after protecting the backend and verifying proxy/Floodgate forwarding.
   trust-forwarded-uuid: false
@@ -183,22 +204,26 @@ behavior:
     # If enabled, players with the permission connectionguard.exemption.geo will not be flagged as geo-blocked players.
     # Only available when having LuckPerms.
     use-permission-exemption: false
-  # Account Intelligence: after a player has joined, the account is checked against public ban lists of other
-  # servers (provider.account below). It only informs: it never denies, kicks or delays a login. A ban elsewhere is
-  # that server's claim, not proof; decide yourself. Only premium Java accounts are checked (online-mode UUIDs).
-  account:
-    # Players with the permission connectionguard.notify.account are told when a ban in force matches the categories
-    # below. Warnings are always written to the console. /cg account <player> shows the record.
+  # Player Intelligence (Intel Cloud): when Connection Guard admits a login, the player's report is fetched from
+  # Intel Cloud, and staff are told about flags such as a ban in force on other networks or public ban lists.
+  # Only for servers linked to Connection Guard Cloud whose network accepted the current terms in the dashboard:
+  # an unlinked server never sends a UUID. Only accounts this server verified are looked up (online mode or verified
+  # proxy forwarding). It only informs: it never denies, kicks or delays a login, and reports never feed rules.
+  # A ban elsewhere is that server's claim, not proof; decide yourself. See docs/PLAYER_INTELLIGENCE.md.
+  player-intelligence:
+    enabled: true
+    # Players with the permission connectionguard.notify.player-intel are told; the console always is.
+    # /cg player <player> shows the whole report.
     notify-staff: true
-    # Ban categories that warn, as the provider names them (Mizan: cheating, exploit, evasion, hate, threat, scam, ...).
-    # '*' warns on any ban in force, also on bans without a category (chat offences, "compromised account").
-    notify-categories: [cheating, exploit, evasion]
+    # warning: only what staff should check before trusting the account (e.g. a ban in force elsewhere).
+    # notice: also what is worth a look (e.g. other accounts from the same home address).
+    notify-severity: warning
 
 # You can use multiple services at the same time (just enable multiple at once) to minimize
 # the number of provider votes required. Provider votes are not necessarily independent. This determines how many enabled services have
 # to report that an ip is a proxy/vpn, before the plugin will treat it as a proxy/vpn.
 # Applies when provider.vpn-failover.enabled is false (legacy parallel voting).
-# With failover enabled the first concrete voting answer decides, using an effective threshold of 1.
+# With failover enabled the first concrete voting answer in provider order decides, using an effective threshold of 1.
 # The configured value is retained for switching back. Default value: 1
 # Missing or failed provider responses do not count as positive votes. If the
 # threshold is not met, failure-policy decides how UNKNOWN is handled; an incomplete
@@ -222,8 +247,8 @@ provider:
     # New-install template only; existing files keep their selections and order.
     order: [zowi, blackbox, ipquery, proxycheck, ipcheck, ip-api]
     # Milliseconds before a service that has not answered yet is joined by the next one in the order (0: one after
-    # another). The first answer still decides. With every service hanging, a login waits about one HTTP timeout
-    # plus a few of these steps instead of one timeout per service. 300 is about twice zowi's usual slowest answers.
+    # another). A fallback answer is held until earlier services fail, time out or give no verdict.
+    # Overlapping requests avoids waiting out one full HTTP timeout per service when all of them hang.
     # New-install template only: an existing file without this key keeps 0 until you add it.
     hedge-ms: 300
   # Network attempts per lookup, bounded by the original whole-login deadline (1..16).
@@ -376,16 +401,6 @@ provider:
     # - Local (operator-imported country/city MMDB plus optional ASN; no API)
     # - Disabled (geo stays UNKNOWN; choose an appropriate failure policy)
     service: 'Disabled'
-  account:
-    # Mizan (https://mizan.ac, KORDU LTD, UK) indexes public ban lists of Minecraft servers. Off by default.
-    # When enabled, Mizan receives the UUID of every premium player who joins (no IP, no name); include Mizan in your
-    # server privacy information. Mizan's terms: https://mizan.ac/terms . Works without a key (public view, about
-    # 120 checks per minute per server address); your own free key from mizan.ac raises the limit.
-    mizan:
-      enabled: false
-      api-key: ''
-      # Local cap on checks per minute (1..300). Checks beyond it wait in a queue; logins never wait.
-      minute-budget: 100
   cache:
     # The cache is very important to effectively use the requests you have and avoid running into the request limit.
     # Once a request to a service is made, its data is stored for the specified duration (see below) and used instead of
@@ -405,8 +420,8 @@ provider:
     expiration:
       vpn: 1440
       geo: 4320
-      # Account records are kept in memory only, never in SQLite or Redis.
-      account: 60
+      # Player Intelligence reports are kept in memory only, never in SQLite or Redis (1..1440).
+      player: 30
 
     redis:
       # Enable TLS for a remote Redis server; uses the JVM trust store.

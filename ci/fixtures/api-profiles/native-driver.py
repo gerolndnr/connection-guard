@@ -4,9 +4,9 @@ import argparse,copy,hashlib,json,os,re,socket,subprocess,sys,time,threading,zip
 from pathlib import Path
 from datetime import datetime,timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-CHECKOUT=Path(__file__).resolve().parents[3];ROOT=CHECKOUT.parent;sys.path.insert(0,str(ROOT/'tools'))
+CHECKOUT=Path(__file__).resolve().parents[3];ROOT=next(p for p in CHECKOUT.parents if (p/'tools/release_velocity_test.py').is_file());sys.path.insert(0,str(ROOT/'tools'))
 import yaml
-from release_velocity_test import JAVA,PROXY,PROXY_SHA,login
+from release_velocity_test import JAVA,PROXY,PROXY_SHA,PLAYER,login
 from release_redis_velocity_test import Proxy
 from release_native_bungee_test import Bungee,RUNTIME,RUNTIME_SHA
 from backend_fixture import Backend,RUNTIMES
@@ -69,12 +69,12 @@ def main():
     runtime=clients=reservation=None
     def passed(name):result['cases'].append(name)
     try:
-        if backend:runtime=Backend(work/'server',a.platform,artifact,settings,addon=addon)
-        elif a.platform=='bungee':runtime=Bungee(work/'proxy',artifact,addon,settings,[],{},False)
+        if backend:runtime=Backend(work/'server',a.platform,artifact,settings,addon=addon,proxy_protocol=True)
+        elif a.platform=='bungee':runtime=Bungee(work/'proxy',artifact,addon,settings,[],{},False,proxy_protocol=True)
         else:
-            reservation=socket.socket();reservation.bind(('127.0.0.1',0));runtime=Proxy(work/'proxy',artifact,settings,addon=addon,reserved_backend_port=reservation.getsockname()[1])
-        runtime.ready();runtime.command('cg reload','Config has been reloaded!')
-        if backend:clients=Clients(runtime)
+            reservation=socket.socket();reservation.bind(('127.0.0.1',0));runtime=Proxy(work/'proxy',artifact,settings,addon=addon,reserved_backend_port=reservation.getsockname()[1],proxy_protocol=True)
+        runtime.ready();runtime.command('cg reload','Reloaded config.yml and the messages.')
+        if backend:clients=Clients(runtime,PLAYER)
         data=runtime.directory/'plugins'/('connection-guard' if a.platform=='velocity' else 'ConnectionGuard')
         def status():return {key:int(value) for key,value in re.findall(r'(calls|geoCalls|actions)=(\d+)',runtime.command('fixture-policy status','POLICY_STATUS'))}
         def connect(name,allow,reason):
@@ -84,7 +84,7 @@ def main():
                 if allow:
                     clients.wait('CLIENT '+name+' login');wait_until(runtime,lambda:any('POLICY_JOIN '+name in line for line in runtime.transcript[offset:]));clients.write('close '+name);clients.wait('CLIENT '+name+' end')
                 else:assert 'VPN' in clients.denial(name)
-            else:assert login(runtime.port,name)=='LOGIN_SUCCESS' if allow else 'VPN' in login(runtime.port,name)
+            else:assert login(runtime.port,name,PLAYER)=='LOGIN_SUCCESS' if allow else 'VPN' in login(runtime.port,name,PLAYER)
             records=wait_until(runtime,lambda:[line for line in runtime.transcript[offset:] if 'POLICY_OBS ' in line])
             assert len(records)==1 and 'reason='+reason in records[0] and 'outcome='+('ALLOW' if allow else 'DENY') in records[0]
             if not allow:wait_until(runtime,lambda:status()['actions']==before['actions']+1)
@@ -92,28 +92,28 @@ def main():
         connect('CGProfileBase',False,'VPN_FLAG');assert state['requests']==1;passed('native_configured_default_keeps_one_actual_http_denial')
         old=(data/'config.yml').read_bytes();runtime.command('cg profile show local-only','api-policy: LOCAL_ONLY');runtime.command('cg profile show budgeted-api 1','api-daily-budget: 1')
         runtime.command('cg profile show observe','mode: OBSERVE');assert (data/'config.yml').read_bytes()==old and state['requests']==1;passed('native_profile_previews_preserve_configuration_and_requests')
-        settings['lookup']['api-daily-budget']=1;runtime.write(settings);runtime.command('cg reload','Config has been reloaded!')
+        settings['lookup']['api-daily-budget']=1;runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.')
         for i in range(52):connect('CGQuota'+str(i),True,'UNKNOWN_ALLOWED')
-        assert state['requests']==1;runtime.command('cg doctor','API daily reservations=1 limit=1 deniedReservations=52')
+        assert state['requests']==1;runtime.command('cg doctor full','API daily reservations=1 limit=1 deniedReservations=52')
         runtime.wait('VPN uncheckedAllowed=52');passed('native_52_beyond_shared_budget_are_unknown_counted_and_make_no_http')
         # A final partial-window warning is a genuine integration check, not a five-minute timing measurement.
         settings['lookup']['api-policy']='LOCAL_ONLY';settings['provider']['vpn']['local']['enabled']=True
         settings['provider']['local']['sources']=[dict(id='profile-local',type='VPN',source='Owned synthetic loopback list',license='MIT',notice='Synthetic only',**{'max-age-hours':24})]
-        runtime.write(settings);runtime.command('cg reload','Config has been reloaded!')
+        runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.')
         runtime.command('cg local prepare','Private local-data/inbox is ready')
-        inbox=data/'local-data/inbox';assert inbox.is_dir();(inbox/'owned-profile.txt').write_text('127.0.0.1/32\n')
+        inbox=data/'local-data/inbox';assert inbox.is_dir();(inbox/'owned-profile.txt').write_text(PLAYER+'/32\n')
         as_of=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
         runtime.command('cg local import profile-local owned-profile.txt '+as_of,'Validated local generation activated')
         connect('CGProfileLocal',False,'VPN_FLAG');assert state['requests']==1;passed('native_local_list_protects_with_empty_api_budget_and_local_only')
         settings['provider']['vpn-failover']['enabled']=False;settings['required-positive-flags']=2
-        runtime.write(settings);runtime.command('cg reload','Config has been reloaded!');connect('CGLocalQuorum',True,'UNKNOWN_ALLOWED')
-        assert state['requests']==1;runtime.command('cg doctor','effectiveThreshold=2');passed('native_local_only_retains_two_vote_consensus_and_unknown')
+        runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.');connect('CGLocalQuorum',True,'UNKNOWN_ALLOWED')
+        assert state['requests']==1;runtime.command('cg doctor full','effectiveThreshold=2');passed('native_local_only_retains_two_vote_consensus_and_unknown')
         settings['provider']['vpn']['local']['enabled']=False;settings['provider']['vpn-failover']['enabled']=True;settings['required-positive-flags']=1
         settings['lookup']['api-policy']='CONFIGURED';settings['lookup']['api-daily-budget']=2
-        runtime.write(settings);runtime.command('cg reload','Config has been reloaded!');connect('CGRaisedCap',False,'VPN_FLAG');assert state['requests']==2
+        runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.');connect('CGRaisedCap',False,'VPN_FLAG');assert state['requests']==2
         passed('native_explicit_raise_allows_one_more_call_without_resetting_usage')
-        settings['lookup']['api-daily-budget']=3;runtime.write(settings);runtime.command('cg reload','Config has been reloaded!')
-        invalid=copy.deepcopy(settings);invalid['lookup']['api-policy']='INVALID';runtime.write(invalid);runtime.command('cg reload','Reload rejected; active settings preserved.')
+        settings['lookup']['api-daily-budget']=3;runtime.write(settings);runtime.command('cg reload','Reloaded config.yml and the messages.')
+        invalid=copy.deepcopy(settings);invalid['lookup']['api-policy']='INVALID';runtime.write(invalid);runtime.command('cg reload','Reload refused; the current settings stay active.')
         connect('CGInvalidApi',False,'VPN_FLAG');assert state['requests']==3;passed('native_invalid_profile_reload_preserves_prior_policy_and_counter')
         runtime.close()
         if clients:clients.close();clients=None

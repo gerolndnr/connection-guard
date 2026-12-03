@@ -11,11 +11,11 @@ The same commands work on Spigot, BungeeCord and Velocity:
 /cg deny add 2001:db8::/32 all 7d Laboratory subnet restriction
 /cg exempt add 069a79f4-44e9-4726-a5be-fca90e38aaf5 geo 15m Verified identity fixture
 /cg allow list
-/cg deny remove <rule-id>
-/cg exempt remove <rule-id>
+/cg deny remove 2001:db8::/32
+/cg exempt remove 069a79f4-44e9-4726-a5be-fca90e38aaf5
 ```
 
-Examples are synthetic documentation addresses, not real operator recommendations. `add` requires a literal IPv4/IPv6 address, CIDR or canonical UUID, a scope (`vpn`, `geo`, `all`), a duration (`s`, `m`, `h`, `d`, up to a year, or `permanent`) and a reason. No unverified player-name lookup. Permission nodes are `connectionguard.command.allow`, `.deny`, `.exempt`; they cover only that effect's additions/removals/list. UUID matching requires authenticated/trusted identity as described in [operations](OPERATIONS.md).
+Examples are synthetic documentation addresses, not real operator recommendations. `remove` takes the target as it was added (a single address may be written without `/32` or `/128`) and removes every rule of that kind for it; the rule ID from `access-rules.json` also works. `add` requires a literal IPv4/IPv6 address, CIDR or canonical UUID, a scope (`vpn`, `geo`, `all`), a duration (`s`, `m`, `h`, `d`, up to a year, or `permanent`) and a reason. No unverified player-name lookup. Permission nodes are `connectionguard.command.allow`, `.deny`, `.exempt`; they cover only that effect's additions/removals/list. UUID matching requires authenticated/trusted identity as described in [operations](OPERATIONS.md).
 
 Precedence per scope: **explicit DENY > ALLOW > EXEMPT > ordinary provider/country rules**. An explicit denial in either scope denies the connection. Allow/exempt skips only the selected scope's external lookup. Global OBSERVE suppresses enforcement of denials. A narrow UUID allowance does not defeat a broad manual denial: remove/change the conflicting denial explicitly. Expired rules cannot affect decisions, including during a cloud outage. Background Cloud sync also prunes expired records; with Cloud disabled, an expired record may remain until an administrative removal. Within the same effect, the first matching stored rule explains the result; duplicate effects do not alter the access outcome.
 

@@ -59,7 +59,7 @@ Expired records are reclaimed on new admission, periodically by window or when c
 needed. Reclamation inspects at most the bounded capacity. No background worker or IP history
 file is created. Records live only in plugin memory.
 
-`/cg stats` and `/cg doctor` expose aggregate, address-free state, tracking usage, admissions,
+`/cg doctor full` exposes aggregate, address-free state, tracking usage, admissions,
 skipped attempts and global retry time. A single shared alarm cooldown bounds warning logs;
 warnings contain a reason and aggregate counts, never a player name or address. They do not
 send messages to external services. `alarm-cooldown-ms` must be 1000..3600000; window and
