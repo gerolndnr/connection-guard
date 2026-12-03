@@ -211,7 +211,7 @@ behavior:
 # the number of provider votes required. Provider votes are not necessarily independent. This determines how many enabled services have
 # to report that an ip is a proxy/vpn, before the plugin will treat it as a proxy/vpn.
 # Applies when provider.vpn-failover.enabled is false (legacy parallel voting).
-# With failover enabled the first concrete voting answer decides, using an effective threshold of 1.
+# With failover enabled the first concrete voting answer in provider order decides, using an effective threshold of 1.
 # The configured value is retained for switching back. Default value: 1
 # Missing or failed provider responses do not count as positive votes. If the
 # threshold is not met, failure-policy decides how UNKNOWN is handled; an incomplete
@@ -235,8 +235,8 @@ provider:
     # New-install template only; existing files keep their selections and order.
     order: [zowi, blackbox, ipquery, proxycheck, ipcheck, ip-api]
     # Milliseconds before a service that has not answered yet is joined by the next one in the order (0: one after
-    # another). The first answer still decides. With every service hanging, a login waits about one HTTP timeout
-    # plus a few of these steps instead of one timeout per service. 300 is about twice zowi's usual slowest answers.
+    # another). A fallback answer is held until earlier services fail, time out or give no verdict.
+    # Overlapping requests avoids waiting out one full HTTP timeout per service when all of them hang.
     # New-install template only: an existing file without this key keeps 0 until you add it.
     hedge-ms: 300
   # Network attempts per lookup, bounded by the original whole-login deadline (1..16).

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### VPN and proxy detection
+
+- Hedged VPN lookups now honor the configured provider order. A fast fallback can no longer admit a proxy while the preferred provider is still checking it. Requests still overlap during slowdowns; failover uses a new cache namespace so earlier verdicts are checked again.
+
 ### Player Intelligence
 
 - New module next to VPN and Geo detection, for servers linked to Connection Guard Cloud: when Connection Guard admits a login whose account it verified, the player's report is requested from Intel Cloud right away, and staff with `connectionguard.notify.player-intel` are told about its flags, for example a ban in force on other networks or public ban lists. It only informs: no deny, kick, delay or command, and reports never feed rules. [Player Intelligence](docs/PLAYER_INTELLIGENCE.md).

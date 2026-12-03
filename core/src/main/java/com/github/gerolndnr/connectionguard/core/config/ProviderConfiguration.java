@@ -210,7 +210,9 @@ public final class ProviderConfiguration {
         try {
             String input = "schema11-proxy-blackbox-confirmation:" + failover + ":" + externalAttempts + ":" + threshold + ":" + keys + ":" + new com.google.gson.Gson().toJson(providers)
                     + ":" + id + ":" + new com.google.gson.Gson().toJson(geo);
-            // Keep CONFIGURED cache namespaces byte-compatible; a quota does not invalidate valid evidence.
+            // 0.6.2 cached racing verdicts and did not distinguish hedged and sequential failover.
+            if (failover) input = "ordered-failover-v1:" + hedgeMillis + ":" + input;
+            // Changing the daily quota alone does not invalidate valid evidence.
             // LOCAL_ONLY must never reuse API evidence collected under the other policy.
             if (!apiPolicy.allowsExternal()) input = "local-only-v1:" + input;
             byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));

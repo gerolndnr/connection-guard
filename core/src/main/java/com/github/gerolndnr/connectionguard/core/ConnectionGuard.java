@@ -17,7 +17,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Supplier;
 import com.github.gerolndnr.connectionguard.core.lookup.*;
@@ -336,7 +338,8 @@ public class ConnectionGuard {
             if (!runtime.isOpen() || elapsed(started) >= limits.deadlineMillis) return CompletableFuture.completedFuture(timedOut.get());
             if (cached.isPresent()) { cached.get().setFromCache(true); return CompletableFuture.completedFuture(cached.get()); }
             CompletableFuture<?> completed;
-            if (ordered) completed = failoverChain(ipAddress, providers, sources, runtime, started, 0, 0, attempts, hedge);
+            if (ordered) completed = failoverChain(ipAddress, providers, sources, runtime, started, 0, 0, attempts, hedge,
+                    CompletableFuture.completedFuture(true));
             else {
                 List<CompletableFuture<?>> jobs = new ArrayList<>();
                 for (int i = 0; i < providers.size(); i++) jobs.add(vpnSource(ipAddress, providers.get(i), i, sources, runtime, started));
@@ -356,41 +359,52 @@ public class ConnectionGuard {
                 cutoff -> aggregate(ipAddress, providers, threshold, sources, started, FailureReason.TIMEOUT, cutoff, ordered));
     }
 
-    /**
-     * Sources in order; the first concrete voting answer decides. A network source that has not answered after `hedge`
-     * milliseconds is joined by the next one instead of being waited out, so hanging services cost about one HTTP
-     * timeout plus a few hedge steps rather than one timeout each. Completes true once an answer decided, false when
-     * every started source finished without one.
-     */
-    private static CompletableFuture<Boolean> failoverChain(String ip, List<VpnProvider> providers, AtomicReferenceArray<CompletedSource> sources,
-            LookupRuntime runtime, long started, int index, int sent, int maximum, long hedge) {
-        if (index >= providers.size() || sent >= maximum || elapsed(started) >= runtime.getSettings().deadlineMillis) return CompletableFuture.completedFuture(false);
+    /** Overlap slow requests, then use the first usable vote in configured order. */
+    private static CompletableFuture<Void> failoverChain(String ip, List<VpnProvider> providers, AtomicReferenceArray<CompletedSource> sources,
+            LookupRuntime runtime, long started, int index, int sent, int maximum, long hedge, CompletableFuture<Boolean> needed) {
+        if (index >= providers.size() || sent >= maximum || elapsed(started) >= runtime.getSettings().deadlineMillis
+                || !needed.getNow(true)) return CompletableFuture.completedFuture(null);
         VpnProvider provider = providers.get(index);
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        java.util.concurrent.atomic.AtomicReference<CompletableFuture<Boolean>> next = new java.util.concurrent.atomic.AtomicReference<>();
-        CompletableFuture<CompletedSource> call = vpnSource(ip, provider, index, sources, runtime, started);
-        // Starts the rest of the chain once; it settles this step when it decided or when this source also gave nothing.
-        java.util.function.IntConsumer advance = transmitted -> {
-            CompletableFuture<Boolean> rest = new CompletableFuture<>();
-            if (!next.compareAndSet(null, rest)) return;
-            failoverChain(ip, providers, sources, runtime, started, index + 1, sent + transmitted, maximum, hedge).whenComplete((decided, error) -> {
-                // Marked done first: whichever of the two sides finishes last then sees the other one finished.
-                rest.complete(Boolean.TRUE.equals(decided));
-                if (Boolean.TRUE.equals(decided)) result.complete(true);
-                else if (call.isDone()) result.complete(false);
+        CompletableFuture<CompletedSource> call = vpnSource(ip, provider, index, sources, runtime, started).exceptionally(error -> null);
+        // A speculative answer only votes when every earlier source gave no usable verdict.
+        // Check freshness at that point, as the answer may have been waiting for its turn.
+        CompletableFuture<Boolean> needsNext = needed.thenCompose(use -> use
+                ? call.thenApply(source -> !canDecide(source))
+                : CompletableFuture.completedFuture(false));
+        AtomicBoolean advanced = new AtomicBoolean();
+        CompletableFuture<Void> rest = new CompletableFuture<>();
+        Runnable advance = () -> {
+            if (!needsNext.getNow(true) || !advanced.compareAndSet(false, true)) return;
+            boolean pending = !call.isDone();
+            CompletedSource source = call.getNow(null);
+            // Reserve a slot for an in-flight external request, which may still transmit.
+            int transmitted = !provider.isLocal() && (pending || source != null && source.attempted) ? 1 : 0;
+            failoverChain(ip, providers, sources, runtime, started, index + 1, sent + transmitted, maximum, hedge, needsNext)
+                    .whenComplete((ignored, error) -> {
+                if (error == null) rest.complete(null);
+                else rest.completeExceptionally(error);
             });
         };
-        call.whenComplete((completed, error) -> {
-            if (completed != null && completed.vote.isVoting() && completed.vote.getStatus() != ProviderVote.Status.UNKNOWN) { result.complete(true); return; }
-            CompletableFuture<Boolean> rest = next.get();
-            if (rest == null) advance.accept(completed != null && completed.attempted && !provider.isLocal() ? 1 : 0);
-            else if (rest.isDone()) result.complete(false);
+        // If a speculative request fails, the next request can start without waiting for earlier sources.
+        if (!needed.isDone()) call.thenAccept(source -> {
+            if (!canDecide(source)) advance.run();
         });
-        if (hedge > 0 && !provider.isLocal() && !call.isDone()) {
-            try { runtime.schedule(() -> { if (!call.isDone()) advance.accept(1); }, hedge); }
-            catch (java.util.concurrent.RejectedExecutionException closed) { /* the chain continues when the call settles */ }
+        if (hedge > 0 && !provider.isLocal() && index + 1 < providers.size() && sent + 1 < maximum && !call.isDone()) {
+            try {
+                ScheduledFuture<?> timer = runtime.schedule(() -> { if (!call.isDone()) advance.run(); }, hedge);
+                call.whenComplete((ignored, error) -> timer.cancel(false));
+            } catch (RejectedExecutionException closed) { /* The chain continues when the call settles. */ }
         }
-        return result;
+        return needsNext.thenCompose(next -> {
+            if (!next) return CompletableFuture.completedFuture(null);
+            advance.run();
+            return rest;
+        });
+    }
+
+    private static boolean canDecide(CompletedSource source) {
+        return source != null && source.vote.isVoting() && source.vote.getStatus() != ProviderVote.Status.UNKNOWN
+                && source.vote.isFresh(System.currentTimeMillis());
     }
     private static CompletableFuture<CompletedSource> vpnSource(String ipAddress, VpnProvider provider, int index,
             AtomicReferenceArray<CompletedSource> sources, LookupRuntime runtime, long started) {
@@ -493,6 +507,8 @@ public class ConnectionGuard {
                 if (vote.getStatus() == ProviderVote.Status.POSITIVE) positive++;
             }
             if (source != null && vote.getReason() != FailureReason.STALE_DATA && source.operator.isPresent()) operator = source.operator;
+            // Exclude answers asked speculatively after the deciding provider from policy evidence and the cache.
+            if (ordered && complete > 0) break;
         }
         VpnResult result = new VpnResult(ip, false, operator);
         result.setStatus(positive >= threshold ? ProviderVote.Status.POSITIVE
