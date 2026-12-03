@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — unreleased
+
+### Updates
+
+- New releases are announced: in the startup line (`0.7.1 available: /cg update`), once in the console when one appears while the server runs, and as a chat notice with **What is new** and **Prepare update** buttons for staff with `connectionguard.notify.update` (default: operators). Security and critical releases, and replacements for a withdrawn version, are repeated daily.
+- `/cg update install` downloads the newest release, checks it against a signed release list (ECDSA P-256 signature, exact size and SHA-256, downloads only from GitHub and Modrinth) and prepares it for the next restart. Paper, Folia and Spigot load it from `plugins/update/`; Velocity and BungeeCord replace their JAR as the last step of stopping. Nothing restarts on its own.
+- `/cg update` shows the installed and newest version, `cancel` removes a prepared release, `rollback` prepares the previous version where the release list marks that safe, `notes` shows what is new, `check` asks now. `/cg update auto security|all` prepares releases by itself; the default is off.
+- Settings: `updates.notify` (default `true`), `updates.channel` (`stable` or `beta`), optional `updates.auto`. Permissions `connectionguard.command.update` and `connectionguard.notify.update`.
+- The release list comes from a host the server already talks to: `intel.connectionguard.net` with Intel on, otherwise the Cloud endpoint when linked; without both only `/cg update check` asks. A check sends no player data and no server identifier. See [docs/UPDATES.md](docs/UPDATES.md).
+- At start the console also says when a prepared update did not load, when more than one Connection Guard JAR is in `plugins/`, and which options of the new version your `config.yml` lacks. `config.reference.yml` lists every option with its default; it is never read.
+- Releases are rebuilt from their tag and must match the published JAR bit for bit before they enter the list; the build is attested (`gh attestation verify`).
+
+### Startup console
+
+- A new installation gets one block once the server is up; every later start gets one status line (`Connection Guard 0.7.0 · Protection active · Enforce · Cloud off`) with changes for this server below it. Notices that arrive late, such as a message-file upgrade, join that block instead of standing alone.
 
 ### Messages and commands
 

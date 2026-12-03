@@ -51,7 +51,7 @@ public abstract class UpdateInstaller {
         private final Path folder;
         UpdateFolder(Path folder, Path running) { super(running); this.folder = folder.toAbsolutePath().normalize(); }
         private Path target() throws IOException {
-            if (running == null) throw new IOException("The running JAR is unknown.");
+            if (running == null) throw new UpdateProblem("update.problem.jar-unknown");
             return folder.resolve(running.getFileName().toString());
         }
         @Override void stage(Path verified) throws IOException { copyAtomically(verified, target()); }
@@ -68,7 +68,7 @@ public abstract class UpdateInstaller {
         ShutdownSwap(Path running) { super(running); }
         /** Next to the JAR so the final rename stays on one file system; proxies only load *.jar, so this is never loaded. */
         private Path pending() throws IOException {
-            if (running == null) throw new IOException("The running JAR is unknown.");
+            if (running == null) throw new UpdateProblem("update.problem.jar-unknown");
             return running.resolveSibling("." + running.getFileName() + ".cg-update");
         }
         @Override void stage(Path verified) throws IOException { copyAtomically(verified, pending()); }

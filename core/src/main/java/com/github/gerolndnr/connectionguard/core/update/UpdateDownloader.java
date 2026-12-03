@@ -26,7 +26,7 @@ final class UpdateDownloader {
         this.client = new OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
                 .callTimeout(180, TimeUnit.SECONDS).followRedirects(true).followSslRedirects(false)
                 .addNetworkInterceptor(chain -> {
-                    if (!allowed(chain.request().url())) throw new IOException("Update download left the allowed hosts.");
+                    if (!allowed(chain.request().url())) throw new UpdateProblem("update.problem.host", chain.request().url().host());
                     return chain.proceed(chain.request());
                 }).build();
     }
@@ -38,19 +38,20 @@ final class UpdateDownloader {
 
     /** A small file (the release list or its signature), bounded. */
     byte[] small(HttpUrl url, int limit) throws IOException {
-        if (!allowed(url)) throw new IOException("Release list host not allowed.");
+        if (!allowed(url)) throw new UpdateProblem("update.problem.host", url.host());
         try (Response response = client.newCall(new Request.Builder().url(url).header("User-Agent", userAgent).build()).execute()) {
-            if (!response.isSuccessful() || response.body() == null || response.body().contentLength() > limit) throw new IOException("Release list unavailable.");
+            if (!response.isSuccessful() || response.body() == null) throw new UpdateProblem("update.problem.http", url.host(), response.code());
+            if (response.body().contentLength() > limit) throw new UpdateProblem("update.problem.too-large");
             return read(response.body().byteStream(), limit);
         }
     }
 
     /** Downloads the JAR into {@code directory}; returns the verified file, named after its SHA-256. */
     Path jar(ReleaseIndex.Jar jar, Path directory) throws IOException {
-        IOException last = new IOException("No download address.");
+        IOException last = new UpdateProblem("update.problem.host", "-");
         for (String address : jar.urls) {
             HttpUrl url = HttpUrl.parse(address);
-            if (url == null || !allowed(url)) { last = new IOException("Download address not allowed."); continue; }
+            if (url == null || !allowed(url)) { last = new UpdateProblem("update.problem.host", url == null ? "-" : url.host()); continue; }
             try { return attempt(url, jar, directory); }
             catch (Mismatch mismatch) { throw mismatch; }
             catch (IOException failed) { last = failed; }
@@ -64,7 +65,7 @@ final class UpdateDownloader {
         Files.createDirectories(directory);
         Path part = Files.createTempFile(directory, ".cg-download-", ".part");
         try (Response response = client.newCall(new Request.Builder().url(url).header("User-Agent", userAgent).build()).execute()) {
-            if (!response.isSuccessful() || response.body() == null) throw new IOException("Download failed with HTTP " + response.code() + ".");
+            if (!response.isSuccessful() || response.body() == null) throw new UpdateProblem("update.problem.http", url.host(), response.code());
             long announced = response.body().contentLength();
             if (announced >= 0 && announced != jar.size) throw new Mismatch("The download has a different size than the signed release list.");
             MessageDigest digest = sha256();
@@ -108,7 +109,7 @@ final class UpdateDownloader {
     private static byte[] read(InputStream input, int limit) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int count;
         while ((count = input.read(buffer)) != -1) {
-            if (count > limit - out.size()) throw new IOException("Release list exceeds its bound.");
+            if (count > limit - out.size()) throw new UpdateProblem("update.problem.too-large");
             out.write(buffer, 0, count);
         }
         return out.toByteArray();

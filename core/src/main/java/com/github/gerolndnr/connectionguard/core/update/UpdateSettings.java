@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.function.Function;
 
 /**
- * updates.* in config.yml. Missing keys (every installation before 0.6.3) mean: tell me about updates, stable only,
+ * updates.* in config.yml. Missing keys (every installation before 0.7.0) mean: tell me about updates, stable only,
  * and prepare nothing on its own unless the operator chose so with /cg update auto.
  */
 final class UpdateSettings {

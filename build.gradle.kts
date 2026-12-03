@@ -7,7 +7,7 @@ plugins {
     id("xyz.jpenilla.run-paper").version("2.3.0")
 }
 
-version = "0.6.3-SNAPSHOT"
+version = "0.7.0-SNAPSHOT"
 
 allprojects {
     tasks.withType<AbstractArchiveTask>().configureEach {

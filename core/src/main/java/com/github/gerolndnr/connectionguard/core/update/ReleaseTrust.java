@@ -53,12 +53,12 @@ public final class ReleaseTrust {
     /** Throws unless one trusted key signed exactly these bytes. */
     public void verify(byte[] index, byte[] encodedSignature) throws IOException {
         if (index == null || index.length == 0 || index.length > ReleaseIndex.MAX_BYTES || encodedSignature == null
-                || encodedSignature.length == 0 || encodedSignature.length > 256) throw new IOException("Release list signature rejected.");
+                || encodedSignature.length == 0 || encodedSignature.length > 256) throw new UpdateProblem("update.problem.signature");
         byte[] signature;
         try {
             signature = Base64.getDecoder().decode(new String(encodedSignature, StandardCharsets.US_ASCII).trim());
-        } catch (IllegalArgumentException invalid) { throw new IOException("Release list signature rejected."); }
-        if (signature.length < 64 || signature.length > 80) throw new IOException("Release list signature rejected.");
+        } catch (IllegalArgumentException invalid) { throw new UpdateProblem("update.problem.signature"); }
+        if (signature.length < 64 || signature.length > 80) throw new UpdateProblem("update.problem.signature");
         for (PublicKey key : keys) {
             try {
                 Signature verifier = Signature.getInstance("SHA256withECDSA");
@@ -66,7 +66,7 @@ public final class ReleaseTrust {
                 if (verifier.verify(signature)) return;
             } catch (GeneralSecurityException | IllegalArgumentException wrongKey) { /* try the next trusted key */ }
         }
-        throw new IOException("Release list signature rejected.");
+        throw new UpdateProblem("update.problem.signature");
     }
 
     private static void check(PublicKey key) {

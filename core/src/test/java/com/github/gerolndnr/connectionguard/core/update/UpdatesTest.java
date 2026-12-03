@@ -115,11 +115,11 @@ class UpdatesTest {
         start("0.6.2", folder());
         await(Updates::checkNow, "available");
         host.publish(ReleaseFixture.index("2026-12-01T12:00:00Z", release("0.6.2", "normal", oldJar, "")));
-        assertTrue(await(Updates::checkNow, "failed").get(1).contains("older than one seen before"));
+        assertTrue(await(Updates::checkNow, "failed").get(1).contains("sent an older list than one seen before"));
         byte[] forged = ReleaseFixture.index("2026-12-20T12:00:00Z", release("0.6.4", "normal", newJar, "")).getBytes(StandardCharsets.UTF_8);
         host.files.put("releases.json", forged);
         host.files.put("releases.json.sig", ReleaseFixture.sign(ReleaseFixture.keyPair().getPrivate(), forged));
-        assertTrue(await(Updates::checkNow, "failed").get(1).contains("signature rejected"));
+        assertTrue(await(Updates::checkNow, "failed").get(1).contains("the signature of the release list did not verify"));
         assertTrue(await(Updates::status, "Install").get(0).startsWith("Connection Guard 0.6.3 is available"), "the verified list stays");
     }
 

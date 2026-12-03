@@ -2,11 +2,13 @@
 
 Connection Guard tells you when a new release is out and can install it for you: `/cg update install` downloads the release, checks it against a signed release list and prepares it for your next restart. Nothing is replaced while the server runs, and nothing happens without a restart you choose.
 
+Available from 0.7.0. Servers on 0.6.x learn about 0.7.0 only from the dashboard and the release pages; install it once by hand, and later releases are announced in the plugin.
+
 ## What you see
 
-- **Console.** The status line at startup ends with `0.6.4 available: /cg update`. A security or critical release is marked for attention. After an update the line says `updated from 0.6.3`, followed by `What is new: /cg update notes`. If a release is found while the server runs, one console line says so.
+- **Console.** The status line at startup ends with `0.7.1 available: /cg update`. A security or critical release is marked for attention. After an update the line says `updated from 0.7.0`, followed by `What is new: /cg update notes`. If a release is found while the server runs, one console line says so.
 - **Staff in game.** Players with `connectionguard.notify.update` (default: operators) get one chat notice per release, three seconds after they join, with buttons for the notes and the install. It comes back daily while the release fixes a security problem, a critical problem, or replaces a withdrawn version. On a proxy the notice says *Proxy*, on a backend *This server*.
-- **Dashboard.** Linked servers show their version with the release they could move to (`v0.6.2 → 0.6.4`). Outdated servers share one note, which suggests `/cg update install` where the plugin has it.
+- **Dashboard.** Linked servers show their version with the release they could move to (`v0.6.2 → 0.7.0`). Outdated servers share one note, which suggests `/cg update install` where the plugin has it.
 
 Messages about updates only inform. They never advertise other products.
 
@@ -39,7 +41,7 @@ The JAR you ran before is kept in `plugins/ConnectionGuard/updates/previous/` (o
 - **The JAR** must match the size and SHA-256 in the list exactly before it is prepared. Downloads come only from the GitHub release assets of this repository and from Modrinth's file host; a redirect to any other host is refused.
 - **Before a release enters the list**, it is rebuilt from its Git tag and must match the published JAR bit for bit. That build is attested, so you can check a JAR yourself:
   ```bash
-  gh attestation verify connection-guard-0.6.4-all.jar --repo gerolndnr/connection-guard
+  gh attestation verify connection-guard-0.7.0-all.jar --repo gerolndnr/connection-guard
   ```
 - **A withdrawn release** is never offered. A server that runs one gets a critical notice with the reason and the release to install instead, even if that one is older.
 
@@ -103,7 +105,7 @@ At every start the console also says when:
 **Adding a release** after it is published on GitHub (and Modrinth):
 
 ```bash
-python3 ci/release_index.py add 0.6.4 --severity normal
+python3 ci/release_index.py add 0.7.0 --severity normal
 ```
 
 This fills in size, SHA-256 and URLs from the published files and leaves placeholder notes, which `check` refuses until they are written: up to six lines of at most 200 characters, in `en`, `de` and `es`. Optional: `config` (new options with their default and a note, shown at startup to servers that lack them) and `rollback_safe_to` (the oldest version `/cg update rollback` may return to). Then `python3 ci/release_index.py check`, pull request, merge, run **Release list**.
@@ -120,5 +122,7 @@ The notice for a server covers every release it is missing, so a security releas
 **Withdrawing a release:** add `"withdrawn": {"reason": {"en": "…", "de": "…", "es": "…"}, "use": "0.6.2"}` to it and run **Release list**. Its entry and JAR stay, so servers can name what they run.
 
 **Betas:** version `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, published on GitHub as a pre-release, `"channel": "beta"`. Only servers with `updates.channel: beta` are offered it.
+
+**Testing against a local list:** two JVM properties point a development server at a release host on this machine: `-Dconnectionguard.updates.endpoint=http://127.0.0.1:PORT/` and, only together with it, `-Dconnectionguard.updates.trust-key=/path/to/test-key.pem`. Any other host is refused, and the console warns at every start while they are set. They cannot point a server at another machine: whoever can set JVM flags can replace the plugin file anyway.
 
 **Changing the key:** the environment `release` holds the current private key, `release-key-next` the next one, whose public key is already pinned in `core/src/main/resources/connectionguard-release-keys.pem` and in the Intel Worker (`worker/index.js` in `connection-guard-intel`). GitHub never reveals a secret again, so the key does not move: point the workflow at `release-key-next`, then pin a new next key in both places with the following release.

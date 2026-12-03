@@ -108,7 +108,7 @@ public final class Updates {
         this.state = new UpdateState(dir);
         this.running = Version.running(platform.running);
         try { state.load(); }
-        catch (IOException invalid) { platform.logger.warning(invalid.getMessage()); }
+        catch (IOException invalid) { platform.logger.warning(text("update.console.state-reset")); }
         this.index = cached();
         this.startup = settle();
         this.executor = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -125,7 +125,7 @@ public final class Updates {
             UpdateSettings settings;
             try { settings = UpdateSettings.read(platform.config); }
             catch (IllegalArgumentException invalid) {
-                platform.logger.warning(invalid.getMessage() + " Using the defaults: notify, stable, nothing prepared on its own.");
+                platform.logger.warning(text("update.console.settings-invalid", sentence(invalid.getMessage())));
                 settings = new UpdateSettings(true, ReleaseIndex.Channel.STABLE, null);
             }
             HttpUrl override = null;
@@ -138,7 +138,7 @@ public final class Updates {
                 // A test key is accepted only together with a loopback release host.
                 String key = System.getProperty(PROPERTY_TRUST_KEY);
                 if (key != null) trust = ReleaseTrust.fromPem(new String(Files.readAllBytes(Paths.get(key)), StandardCharsets.US_ASCII));
-                platform.logger.warning("Update checks use the development release host " + override + ".");
+                platform.logger.warning(text("update.console.development-host", override));
             }
             if (trust == null) trust = ReleaseTrust.pinned();
             Updates next = new Updates(platform, settings, trust, override);
@@ -146,7 +146,7 @@ public final class Updates {
             ConfigReference.write(platform.dataDir, platform.running);
             next.executor.scheduleWithFixedDelay(() -> next.check(false, null), firstCheckMillis, intervalMillis, TimeUnit.MILLISECONDS);
         } catch (IOException | RuntimeException unavailable) {
-            platform.logger.warning("Update notices are unavailable this start: " + unavailable.getMessage());
+            platform.logger.warning(text("update.console.unavailable", problem(unavailable, null)));
         }
     }
 
@@ -185,8 +185,7 @@ public final class Updates {
         updates.executor.shutdownNow();
         UpdateState.Staged staged = updates.state.staged;
         if (staged != null) updates.platform.installer.shutdown(staged.sha256, jar -> updates.platform.logger.warning(
-                "The prepared update to " + staged.version + " could not replace " + jar + " because the system keeps the file open"
-                        + " (Windows does). Stop the proxy and replace that file with the one from " + RELEASES_PAGE + "/tag/" + staged.version + "."));
+                text("update.console.replace-failed", staged.version, jar, RELEASES_PAGE + "/tag/" + staged.version)));
     }
 
     // ---- startup facts --------------------------------------------------------------------------------------------
@@ -253,18 +252,22 @@ public final class Updates {
 
     /** Fetches and verifies the release list; reports to {@code reply} when the operator asked. */
     void check(boolean explicit, Consumer<String> reply) {
+        String host = null;
         try {
             Source source = source(explicit);
             HttpUrl base = base(source);
             if (base == null) { if (reply != null) reply.accept(text("update.check-off")); return; }
+            host = base.host();
             UpdateDownloader downloader = downloader(base.host());
             byte[] list = downloader.small(base.newBuilder().addPathSegment("releases.json").build(), ReleaseIndex.MAX_BYTES);
             byte[] signature = downloader.small(base.newBuilder().addPathSegment("releases.json.sig").build(), 256);
             trust.verify(list, signature);
-            ReleaseIndex parsed = ReleaseIndex.parse(list);
+            ReleaseIndex parsed;
+            try { parsed = ReleaseIndex.parse(list); }
+            catch (IllegalArgumentException invalid) { throw new UpdateProblem("update.problem.list-invalid"); }
             lastProblem = null;
             synchronized (state) {
-                if (parsed.issued < state.issued) throw new IOException("The release list is older than one seen before; kept the newer one.");
+                if (parsed.issued < state.issued) throw new UpdateProblem("update.problem.list-older");
                 if (parsed.issued > state.issued || index == null) {
                     Files.createDirectories(dir);
                     write(dir.resolve("releases.json"), list); write(dir.resolve("releases.json.sig"), signature);
@@ -280,9 +283,25 @@ public final class Updates {
             }
             autoPrepare(offer);
         } catch (IOException | RuntimeException failed) {
-            lastProblem = failed.getMessage();
-            if (reply != null) reply.accept(text("update.check-failed", sentence(String.valueOf(failed.getMessage()))));
+            lastProblem = problem(failed, host);
+            if (reply != null) reply.accept(text("update.check-failed", lastProblem));
         }
+    }
+
+    /** What went wrong, as a clause in the operator's language (no final period); {@code host} names the release host. */
+    static String problem(Throwable failed, String host) {
+        if (failed instanceof UpdateProblem) { UpdateProblem known = (UpdateProblem) failed; return text(known.key, known.args); }
+        String where = host == null || host.isEmpty() ? text("update.problem.release-host") : host;
+        if (failed instanceof java.io.InterruptedIOException) return text("update.problem.timeout", where);
+        if (failed instanceof java.net.UnknownHostException || failed instanceof java.net.ConnectException
+                || failed instanceof java.net.NoRouteToHostException) return text("update.problem.unreachable", where);
+        if (failed instanceof javax.net.ssl.SSLException) return text("update.problem.tls", where);
+        if (failed instanceof java.nio.file.FileSystemException) {
+            String file = ((java.nio.file.FileSystemException) failed).getFile();
+            return text("update.problem.file", file == null ? "plugins/ConnectionGuard/updates" : file);
+        }
+        String detail = failed.getMessage() == null ? "" : ": " + sentence(failed.getMessage());
+        return text("update.problem.other", failed.getClass().getSimpleName() + detail);
     }
 
     /** A problem as a clause inside a reply: no trailing period, no colour codes. */
@@ -354,9 +373,10 @@ public final class Updates {
             if (staged != null && staged.version.equals(version) && platform.installer.staged(staged.sha256)) return null;
             Path downloads = dir.resolve("downloads");
             Path verified;
-            try { verified = downloader(release.jar.urls.isEmpty() ? "" : HttpUrl.get(release.jar.urls.get(0)).host()).jar(release.jar, downloads); }
+            String host = release.jar.urls.isEmpty() ? "" : HttpUrl.get(release.jar.urls.get(0)).host();
+            try { verified = downloader(host).jar(release.jar, downloads); }
             catch (UpdateDownloader.Mismatch mismatch) { return text("update.mismatch"); }
-            catch (IOException failed) { return text("update.download-failed", RELEASES_PAGE + "/tag/" + version); }
+            catch (IOException failed) { return text("update.download-failed", problem(failed, host), RELEASES_PAGE + "/tag/" + version); }
             try {
                 backup(jar);
                 if (staged != null) platform.installer.unstage(staged.sha256);
@@ -366,7 +386,7 @@ public final class Updates {
             } finally { Files.deleteIfExists(verified); }
             return null;
         } catch (IOException | RuntimeException failed) {
-            return text("update.stage-failed", String.valueOf(failed.getMessage()));
+            return text("update.stage-failed", problem(failed, null));
         } finally { busy.set(false); }
     }
 
@@ -410,7 +430,7 @@ public final class Updates {
         ReleaseIndex list = index;
         if (list == null) {
             // One line: which version runs, why nothing is known, and the one command that helps.
-            reply.accept(lastProblem != null ? text("update.status-unknown-failed", platform.running, sentence(lastProblem))
+            reply.accept(lastProblem != null ? text("update.status-unknown-failed", platform.running, lastProblem)
                     : source(false) == Source.NONE ? text("update.status-unknown-off", platform.running) : text("update.status-unknown", platform.running));
             return;
         }
@@ -469,7 +489,7 @@ public final class Updates {
             UpdateState.Staged staged = updates.state.staged;
             if (staged == null) { reply.accept(text("update.cancel-none")); return; }
             try { updates.platform.installer.unstage(staged.sha256); }
-            catch (IOException failed) { reply.accept(text("update.stage-failed", String.valueOf(failed.getMessage()))); return; }
+            catch (IOException failed) { reply.accept(text("update.stage-failed", problem(failed, null))); return; }
             updates.state.staged = null; updates.save();
             reply.accept(text("update.cancelled", staged.version, updates.platform.running));
         });
@@ -498,7 +518,7 @@ public final class Updates {
                 updates.state.staged = new UpdateState.Staged(target.toString(), sha, updates.platform.running, System.currentTimeMillis(), true);
                 updates.save();
                 reply.accept(text("update.rollback-prepared", target, text(updates.platform.installer.mechanism())));
-            } catch (IOException failed) { reply.accept(text("update.stage-failed", String.valueOf(failed.getMessage()))); }
+            } catch (IOException failed) { reply.accept(text("update.stage-failed", problem(failed, null))); }
         });
     }
 
@@ -554,7 +574,7 @@ public final class Updates {
 
     private void save() {
         try { state.save(); }
-        catch (IOException unwritable) { platform.logger.warning("Update state could not be saved (plugin folder not writable)."); }
+        catch (IOException unwritable) { platform.logger.warning(text("update.console.state-unsaved")); }
     }
 
     private static void write(Path target, byte[] bytes) throws IOException {
