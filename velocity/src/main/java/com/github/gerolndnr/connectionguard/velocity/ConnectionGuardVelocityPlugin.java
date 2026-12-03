@@ -71,7 +71,13 @@ public class ConnectionGuardVelocityPlugin {
 
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent initializeEvent) {
-        Path archive = RuntimeLibraries.prepare(dataDirectory);
+        Path archive;
+        try { archive = RuntimeLibraries.prepare(dataDirectory); }
+        catch (RuntimeLibraries.Unavailable unavailable) {
+            // Explained in the console, without a stack trace; the proxy runs on without Connection Guard.
+            for (String line : unavailable.lines()) logger.error(line);
+            return;
+        }
         if (archive != null) proxyServer.getPluginManager().addToClasspath(this, archive);
         librariesReady = true;
         try { initializeGuard(initializeEvent); }

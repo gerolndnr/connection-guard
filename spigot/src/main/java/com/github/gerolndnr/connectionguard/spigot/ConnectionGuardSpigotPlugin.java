@@ -45,7 +45,14 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        Path archive = RuntimeLibraries.prepare(getDataFolder().toPath());
+        Path archive;
+        try { archive = RuntimeLibraries.prepare(getDataFolder().toPath()); }
+        catch (RuntimeLibraries.Unavailable unavailable) {
+            // Explained in the console, without a stack trace; the server runs on without Connection Guard.
+            for (String line : unavailable.lines()) getLogger().severe(line);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         PluginLibraries libraries = new PluginLibraries(this);
         if (archive != null) libraries.append(archive);
         librariesReady = true;

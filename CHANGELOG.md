@@ -18,7 +18,7 @@
 
 ### Packaging
 
-- Added an optional thin plugin with one version-matched runtime library archive. The thin build verifies it before enabling protection and reuses the verified archive on restart. Stable thin builds can download it from their GitHub release; development builds use a preinstalled archive. The standalone JAR is still available. [Build and install the thin distribution](CONTRIBUTING.md#thin-distribution).
+- Added an optional thin plugin with one version-matched runtime library archive. The thin build verifies it before enabling protection and reuses the verified archive on restart. Stable thin builds can download it from their GitHub release; development builds use a preinstalled archive. If the archive cannot be loaded, for example because GitHub is unreachable, the console says why and what to do in a few aligned lines, in the server's language and without a stack trace. Archives of older versions are deleted at start. The standalone JAR is still available. [Build and install the thin distribution](CONTRIBUTING.md#thin-distribution).
 
 ### Messages and commands
 
