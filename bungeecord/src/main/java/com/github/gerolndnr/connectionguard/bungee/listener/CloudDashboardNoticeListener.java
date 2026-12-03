@@ -21,7 +21,7 @@ public final class CloudDashboardNoticeListener implements Listener {
             if (CloudSync.awaitingLinkState() && retry < 15) { later(player, retry + 1); return; }
             CloudSync.takeJoinNotice(player.getUniqueId(), true, false).ifPresent(notice -> {
                 TextComponent title = new TextComponent("[Connection Guard] " + notice.description); title.setColor(ChatColor.AQUA);
-                TextComponent link = new TextComponent("[ " + notice.action + " ]"); link.setColor(ChatColor.GREEN); link.setBold(true); link.setUnderlined(true);
+                TextComponent link = new TextComponent("[ " + notice.action + " ]"); link.setColor(ChatColor.AQUA); link.setBold(true); link.setUnderlined(true);
                 link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, notice.url));
                 link.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new BaseComponent[]{new TextComponent(notice.hover)}));
                 TextComponent help = new TextComponent(notice.help); help.setColor(ChatColor.GRAY);

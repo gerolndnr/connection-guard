@@ -71,17 +71,18 @@ public final class PlatformTasks {
     private void warn() {
         long now = System.currentTimeMillis(), next = nextWarning.get();
         if (now >= next && nextWarning.compareAndSet(next, now + 30000))
-            plugin.getLogger().warning("Platform task unavailable; notification/reply/command skipped (details redacted).");
+            plugin.getLogger().warning("The server scheduler refused a task, so one reply or notice was skipped. This happens while the server stops.");
     }
     public void reply(CommandSender sender, String text) {
         if (sender instanceof Player) entity((Player) sender, () -> sender.sendMessage(text));
         else global(() -> sender.sendMessage(text));
     }
-    public void broadcast(String text, String permission) {
+    /** A chat line with buttons for players with the permission; the console has its own line from the decision. */
+    public void notify(com.github.gerolndnr.connectionguard.core.notice.ChatLine line, String permission) {
+        net.md_5.bungee.api.chat.TextComponent message = SpigotChat.render(line);
         global(() -> {
-            if (Bukkit.getConsoleSender().hasPermission(permission)) Bukkit.getConsoleSender().sendMessage(text);
             for (Player player : new ArrayList<>(Bukkit.getOnlinePlayers())) entity(player, () -> {
-                if (player.hasPermission(permission)) player.sendMessage(text);
+                if (player.hasPermission(permission)) player.spigot().sendMessage(message);
             });
         });
     }

@@ -13,6 +13,8 @@ public final class CloudSettings {
     public static final String DEFAULT_ENDPOINT = "https://api.connectionguard.net";
     public static final String ENV_SWITCH = "CONNECTIONGUARD_CLOUD";
     public static final String PROPERTY_SWITCH = "connectionguard.cloud";
+    /** Local development and CI: points a fresh installation at a loopback Cloud before any config.yml exists. */
+    public static final String PROPERTY_ENDPOINT = "connectionguard.cloud.endpoint";
 
     public final boolean enabled;
     public final boolean errorReports;
@@ -32,7 +34,9 @@ public final class CloudSettings {
     }
 
     public static CloudSettings read(Function<String, Object> value, Function<String, String> environment, boolean disabledByCommand) {
-        URI endpoint = endpoint(GuardSettings.string(value, "cloud.endpoint", DEFAULT_ENDPOINT));
+        String override = environment.apply(PROPERTY_ENDPOINT);
+        URI endpoint = endpoint(override != null && !override.trim().isEmpty() ? override.trim()
+                : GuardSettings.string(value, "cloud.endpoint", DEFAULT_ENDPOINT));
         String token = GuardSettings.string(value, "cloud.network-token", "").trim();
         if (!token.isEmpty() && !token.matches("cgn_[A-Za-z0-9_-]{32,64}")) throw new IllegalArgumentException("cloud.network-token is malformed (value redacted).");
         boolean reports = GuardSettings.bool(value, "cloud.error-reports", true);

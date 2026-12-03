@@ -60,7 +60,7 @@ class VpnFailoverConfigurationTest {
         ProviderConfiguration result = draft(keyed(), "vpnapi", "iphub");
         assertTrue(result.failover); assertEquals(1, result.threshold); assertEquals(16, result.externalAttempts);
         assertTrue(result.settings.observe); assertEquals(Arrays.asList("vpnapi", "iphub"), result.keys);
-        assertTrue(result.settings.warnings.stream().anyMatch(w -> w.contains("effective threshold 1")));
+        assertTrue(result.settings.warnings.stream().anyMatch(w -> w.contains("first source that answers")));
     }
     @Test void disablingRestoresOriginalOrderAndStoredConsensusThreshold() {
         Map<String, Object> values = keyed(); values.put("provider.vpn-failover.enabled", false);

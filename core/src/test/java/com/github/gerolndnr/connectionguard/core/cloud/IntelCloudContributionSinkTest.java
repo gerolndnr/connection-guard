@@ -33,7 +33,8 @@ class IntelCloudContributionSinkTest {
     private volatile String contributionResponse;
 
     @BeforeEach void start() throws IOException {
-        CloudSync.setNoticeConsole(null);
+        CloudSync.newInstallDelaySeconds = 3600; // tests drive every sync themselves
+        CloudSync.setConsole(null);
         CloudSync.resetErrorReportsForTest();
         DecisionObservers.closeAll();
         ConnectionGuard.applySettings(GuardSettings.defaults());
@@ -63,6 +64,7 @@ class IntelCloudContributionSinkTest {
     }
 
     @AfterEach void stop() {
+        CloudSync.newInstallDelaySeconds = 1;
         CloudSync.stop();
         server.stop(0);
         DecisionObservers.closeAll();

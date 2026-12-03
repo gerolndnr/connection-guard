@@ -18,15 +18,24 @@ public final class ProviderHealth {
     private int minuteBudget;
     private String announcedSource;
     private FailureReason lastReason = FailureReason.NONE;
-    private long lastAlert;
-    private FailureReason alertedReason = FailureReason.NONE;
+    private long downSince;
     private boolean probe;
-    public synchronized boolean claimAlert() {
-        long now = System.currentTimeMillis();
-        if (now - lastAlert < 30000 && alertedReason == lastReason) return false;
-        lastAlert = now; alertedReason = lastReason; return true;
+    /**
+     * True once when this source stops answering: it is paused, or its daily budget is used up. Later failures of the
+     * same outage stay quiet; single slow answers and minute budgets are no outage.
+     */
+    public synchronized boolean claimOutage(long now) {
+        rollDay();
+        boolean down = now < pausedUntil || dailyBudget > 0 && dayRequests >= dailyBudget;
+        if (!down || downSince != 0) return false;
+        downSince = now; return true;
     }
-    public synchronized void resetFailures() { failures = 0; pausedUntil = 0; probe = false; lastReason = FailureReason.NONE; }
+    /** After an outage, once the source answers again: how long it was out (at least 1 ms); otherwise 0. */
+    public synchronized long claimRecovery(long now) {
+        if (downSince == 0 || now < pausedUntil) return 0;
+        long out = Math.max(1, now - downSince); downSince = 0; return out;
+    }
+    public synchronized void resetFailures() { failures = 0; pausedUntil = 0; probe = false; lastReason = FailureReason.NONE; downSince = 0; }
     public synchronized void budgets(int daily, int minute) { budgets(daily, minute, null); }
     /**
      * With an announced source ({@code minute-budget: auto}), the minute budget follows 80 % of the

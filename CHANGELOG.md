@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Messages and commands
+
+- New kick screens in English, German and Spanish: what happened and one next step, without staff commands. Each ends with a four-character code (for example `K7QM`); `/cg explain <code>` shows the decision for 24 hours, also after a restart (`recent-decisions.json`, readable only by the server's user).
+- Staff with `connectionguard.notify.vpn` or `connectionguard.notify.geo` get one line per refusal: who, why ("VPN · Mullvad", "Germany"), and the buttons **Why?** and **Allow** (puts a 7-day allow rule into the chat box). Repeats of the same player within two minutes become one line ("3 attempts in 2 min"). Both permissions are now declared in `plugin.yml` (default: op).
+- The console gets one line per refusal with the code, at most 30 a minute; the rest is summed up in one line.
+- `/cg explain <player|IP|code>` and `/cg doctor` start with the verdict. `/cg doctor` lists each problem with its next step, then the setup in five lines; `/cg doctor full` and `/cg explain <target> full` show every raw value for support. `/cg info` is now `/cg explain`.
+- `/cg help` shows only the commands you may use, in groups. Unknown subcommands suggest the closest one ("Did you mean /cg doctor?"); tab completion covers arguments.
+- `/cg providers` and `/cg stats` are tables: each source with its state and today's use; refusals of the last day by reason.
+- Rules are removed by target (`/cg deny remove 192.0.2.1`); the reply to `add` names the undo command. Dates are shown as dates, not milliseconds.
+- Changed: `/cg clear` without a target no longer empties the whole cache; use `/cg clear all`.
+- A source that stops answering is reported once, and once when it is back; a used-up daily API budget once a day. The library download line is gone.
+- Discord webhooks use plain words ("Login refused", "Found it / clean / no answer").
+- Fixed: the console no longer shows `§` codes after `/cg reload`. The VPN kick screen no longer shows a staff command or an unreplaced `<your IP>`. `/cg update` answers in one line.
+
+### Message files
+
+- Texts you never changed follow the new defaults after an update; texts you wrote stay. An `en`, `de` or `es` file that still holds old defaults is rewritten once from the current template with your own texts in place; if it had own texts, the old file is kept as `translation/<lang>.yml.bak`. [Languages](docs/LANGUAGES.md).
+- The help page and the `/cg info` template are no longer lists in the message file; their old values are ignored.
+
 ### VPN and proxy detection
 
 - Hedged VPN lookups now honor the configured provider order. A fast fallback can no longer admit a proxy while the preferred provider is still checking it. Requests still overlap during slowdowns; failover uses a new cache namespace so earlier verdicts are checked again.

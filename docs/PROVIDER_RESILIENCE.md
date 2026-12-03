@@ -105,7 +105,7 @@ required-positive-flags: 2 # use your previous value, normally 1
 
 The existing provider selections and configured quorum remain stored. In the chain,
 the effective quorum is 1; a stored higher quorum produces a diagnostic notice and
-applies again when the chain is disabled. `/cg doctor` reports the active mode,
+applies again when the chain is disabled. `/cg doctor full` reports the active mode,
 effective threshold, order and maximum attempts. The 0.6.1 dashboard contract can switch sequential failover off before
 using a multi-provider quorum, edit the partial order and adjust the maximum
 attempts. Existing per-source limits remain local. [Managed paths and gating](CLOUD.md#061-provider-order-from-the-dashboard).
@@ -207,7 +207,7 @@ background downloads for controlled tests or fully offline deployments.
 ## Failure visibility and recovery
 
 Console warnings name the provider and typed failure, without IPs, keys or URLs.
-`/cg doctor` includes provider counters, local quota estimates and circuit state;
+`/cg doctor full` includes provider counters, local quota estimates and circuit state;
 the existing Cloud `last_reason`/`paused` fields carry the same facts without new
 personal data or new enum values. Local counters are not the provider account's
 remaining balance. Circuits honor `lookup.circuit.pause-ms` (the unchanged
@@ -248,7 +248,7 @@ CG-denied login, and `/cg explain` do not increment it. An incomplete consensus
 without a conclusive result is counted. One login contributes once, with the
 first failed voting source's reason; coalescing does not collapse login counts.
 
-`/cg doctor` and `/cg cloud status` show `uncheckedAllowed`, the current summary
+`/cg doctor full` and `/cg cloud status` show `uncheckedAllowed`, the current summary
 window and cumulative reasons. Every five minutes the console warns with the
 window's count and reasons; zero windows stay quiet. Shutdown reports a final
 partial window. Reload retains the counters. No IP, UUID, name or key is kept.

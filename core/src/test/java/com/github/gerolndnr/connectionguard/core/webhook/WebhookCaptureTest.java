@@ -92,7 +92,7 @@ class WebhookCaptureTest {
             assertEquals(1,ConnectionGuard.getRequiredPositiveFlags());flagged(capture);
         }
         ConnectionGuard.setRequiredPositiveFlags(2);idle();
-        assertTrue(bodies.get(0).toString().contains("configured minimum: 1"));
+        assertTrue(bodies.get(0).toString().contains("(needed: 1)"));
     }
     @Test void manualDenyBeforeLookupStillContainsTheSelectedRule()throws Exception {
         DecisionCapture capture=begin();AccessRule rule=new AccessRule("manual",AccessRule.Effect.DENY,AccessRule.Scope.VPN,"192.0.2.0/24",0,"synthetic-private-reason");
@@ -136,7 +136,7 @@ class WebhookCaptureTest {
         Map<String,Object> fields=new HashMap<>();fields.put("behavior.vpn.send-webhook.enabled",true);fields.put("behavior.vpn.send-webhook.url","https://example.invalid/synthetic-private-token");
         fields.put("behavior.vpn.send-webhook.format","EMBED");fields.put("behavior.vpn.send-webhook.events",Collections.singletonList("ERROR"));fields.put("behavior.vpn.send-webhook.cooldown-ms",0);
         ConnectionGuard.applySettings(GuardSettings.read(fields::get,Collections.emptyList()));DecisionCapture capture=begin();capture.denied(Reason.LOOKUP_UNAVAILABLE);capture.error();capture.close();idle();
-        assertEquals(1,bodies.size());assertTrue(bodies.get(0).toString().contains("Processing error: true"));assertTrue(bodies.get(0).toString().contains("DENY"));
+        assertEquals(1,bodies.size());assertTrue(bodies.get(0).toString().contains("Error: true"));assertTrue(bodies.get(0).toString().contains("DENY"));
     }
     @Test void invalidPayloadDoesNotSendOrLeakTheProvidedValue()throws Exception {
         CGWebHookHelper.sendDecision(new DecisionObservation(Platform.VELOCITY,Phase.LOGIN,Mode.ENFORCE,IdentityTrust.UNTRUSTED,null,"192.0.2.55",Outcome.DENY,Reason.VPN_FLAG,Check.POSITIVE,Check.EXEMPT,1000,0,false,EnumSet.of(Flag.VPN),Collections.emptyList(),Collections.emptyList()),ConnectionGuard.getSettings().webhooks,0);
@@ -155,7 +155,7 @@ class WebhookCaptureTest {
         DecisionCapture named=DecisionCapture.begin(Platform.VELOCITY,Phase.LOGIN,"192.0.2.55",player,IdentityTrust.AUTHENTICATED);
         named.playerName("FixtureUser");named.manual(Optional.of(rule),Optional.of(rule));named.denied(Reason.ACCESS_RULE);named.close();idle();
         assertEquals(2,bodies.size());String value=bodies.get(1).toString();
-        assertTrue(value.contains("Reported name: FixtureUser\\nTrusted UUID: "+player));assertTrue(value.contains("ban: DENY / VPN / MATCH (selected)"));
+        assertTrue(value.contains("Name: FixtureUser\\nUUID: "+player));assertTrue(value.contains("ban: DENY / VPN / MATCH (selected)"));
         assertFalse(value.contains("192.0.2.55"));assertFalse(value.contains("synthetic-private-reason"));
     }
     @Test void compatibilityTextEntryPointStillSuppressesAllMentionParsing()throws Exception {

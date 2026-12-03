@@ -46,6 +46,6 @@ class WebhookRoutingTest {
         List<Rule> rules=Arrays.asList(new Rule("strict",Scope.VPN,Effect.DENY,Match.UNKNOWN,true),new Rule("strict",Scope.VPN,Effect.DENY,Match.UNKNOWN,false));
         DecisionObservation event=new DecisionObservation(Platform.VELOCITY,Phase.LOGIN,Mode.ENFORCE,IdentityTrust.UNTRUSTED,null,"192.0.2.5",Outcome.DENY,Reason.ACCESS_RULE,Check.UNKNOWN,Check.EXEMPT,1000,5,false,EnumSet.of(Flag.ACCESS_POLICY),Collections.emptyList(),rules);
         JsonObject payload=JsonParser.parseString(new Gson().toJson(CGWebHookRequest.embedded(event,EnumSet.of(Scope.VPN),false,1))).getAsJsonObject();
-        assertTrue(payload.toString().contains("Shown: 1/1 relevant rules"));assertTrue(payload.toString().contains("(selected)"));
+        assertTrue(payload.toString().contains("Shown: 1 of 1 rules"));assertTrue(payload.toString().contains("(selected)"));
     }
 }

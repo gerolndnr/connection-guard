@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "releases": [
+    {
+      "version": "0.6.1",
+      "channel": "stable",
+      "published": "2026-10-13",
+      "severity": "normal",
+      "min_java": 8,
+      "jar": {
+        "name": "connection-guard-0.6.1-all.jar",
+        "size": 5426743,
+        "sha256": "c7eb97147aa7eff9cce8c684d9adfe6607be02f3acdf7606000e766733200446",
+        "urls": [
+          "https://github.com/gerolndnr/connection-guard/releases/download/0.6.1/connection-guard-0.6.1-all.jar"
+        ]
+      },
+      "notes": {
+        "en": [
+          "The provider order, strategy and attempt limit can be set from the dashboard.",
+          "New installations ask local Tor and Intel lists, zowi, Blackbox and IPQuery first; ProxyCheck is off by default.",
+          "lookup.api-policy: LOCAL_ONLY and a shared daily API budget limit external lookups.",
+          "/cg policy capture records local samples to replay rule changes before applying them."
+        ],
+        "de": [
+          "Reihenfolge, Strategie und Versuchslimit der Dienste lassen sich im Dashboard einstellen.",
+          "Neue Installationen fragen zuerst lokale Tor- und Intel-Listen, zowi, Blackbox und IPQuery; ProxyCheck ist standardmäßig aus.",
+          "lookup.api-policy: LOCAL_ONLY und ein gemeinsames Tagesbudget begrenzen externe Abfragen.",
+          "/cg policy capture zeichnet lokale Stichproben auf, um Regeländerungen vorher durchzuspielen."
+        ],
+        "es": [
+          "El orden de los servicios, la estrategia y el límite de intentos se configuran desde el panel.",
+          "Las instalaciones nuevas consultan primero las listas locales de Tor e Intel, zowi, Blackbox e IPQuery; ProxyCheck está desactivado por defecto.",
+          "lookup.api-policy: LOCAL_ONLY y un presupuesto diario compartido limitan las consultas externas.",
+          "/cg policy capture graba muestras locales para probar cambios de reglas antes de aplicarlos."
+        ]
+      }
+    },
+    {
+      "version": "0.6.2",
+      "channel": "stable",
+      "published": "2026-11-28",
+      "severity": "recommended",
+      "min_java": 8,
+      "jar": {
+        "name": "connection-guard-0.6.2-all.jar",
+        "size": 5463330,
+        "sha256": "74839b26baa1eddc0c864d10801f421f750541418f3697dc73e92480b9ba4783",
+        "urls": [
+          "https://github.com/gerolndnr/connection-guard/releases/download/0.6.2/connection-guard-0.6.2-all.jar"
+        ]
+      },
+      "notes": {
+        "en": [
+          "Join waves are checked instead of mostly admitted unchecked: more workers and a larger queue.",
+          "A hanging service no longer holds up logins: after 300 ms the next one is asked as well.",
+          "Intel relay and hosting networks count as VPN by default; the new P2P label covers peer-to-peer VPN exits.",
+          "Logins from private addresses skip VPN and country lookups.",
+          "Optional player name in rich webhooks and, after the updated DPA is accepted, in the dashboard."
+        ],
+        "de": [
+          "Join-Wellen werden geprüft, statt größtenteils ungeprüft eingelassen: mehr Worker und eine größere Warteschlange.",
+          "Ein hängender Dienst hält Logins nicht mehr auf: nach 300 ms wird zusätzlich der nächste gefragt.",
+          "Intel-Relay- und Hosting-Netze zählen standardmäßig als VPN; das neue Label P2P erfasst Ausgänge von Peer-to-Peer-VPNs.",
+          "Logins von privaten Adressen überspringen VPN- und Länderabfragen.",
+          "Spielername optional in Rich-Webhooks und, nach Annahme der neuen AVV, im Dashboard."
+        ],
+        "es": [
+          "Las oleadas de entradas se comprueban en lugar de admitirse casi sin comprobar: más workers y una cola mayor.",
+          "Un servicio colgado ya no retiene los inicios de sesión: tras 300 ms también se consulta el siguiente.",
+          "Las redes de relay y hosting de Intel cuentan como VPN por defecto; la nueva etiqueta P2P cubre salidas de VPN entre pares.",
+          "Los inicios de sesión desde direcciones privadas omiten las consultas de VPN y país.",
+          "Nombre del jugador opcional en webhooks enriquecidos y, tras aceptar el nuevo contrato de encargo, en el panel."
+        ]
+      },
+      "config": [
+        {
+          "key": "provider.vpn-failover.hedge-ms",
+          "default": "300",
+          "note": {
+            "en": "Without this key a slow service still delays the next one.",
+            "de": "Ohne diesen Schlüssel verzögert ein langsamer Dienst weiterhin den nächsten.",
+            "es": "Sin esta clave, un servicio lento sigue retrasando al siguiente."
+          }
+        }
+      ]
+    }
+  ]
+}

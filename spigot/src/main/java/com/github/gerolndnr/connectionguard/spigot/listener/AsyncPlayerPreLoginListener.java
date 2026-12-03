@@ -9,7 +9,8 @@ import com.github.gerolndnr.connectionguard.core.geo.GeoResult;
 import com.github.gerolndnr.connectionguard.core.luckperms.CGLuckPermsHelper;
 import com.github.gerolndnr.connectionguard.core.vpn.VpnResult;
 import com.github.gerolndnr.connectionguard.spigot.ConnectionGuardSpigotPlugin;
-import net.md_5.bungee.api.ChatColor;
+import com.github.gerolndnr.connectionguard.core.notice.LoginNotices;
+import com.github.gerolndnr.connectionguard.core.notice.RecentDecision;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -48,7 +49,7 @@ public class AsyncPlayerPreLoginListener implements Listener {
             decision.manual(vpnAccess, geoAccess);
             if (!decision.observe() && ((vpnAccess.isPresent() && vpnAccess.get().getEffect() == AccessRule.Effect.DENY)
                     || (geoAccess.isPresent() && geoAccess.get().getEffect() == AccessRule.Effect.DENY))) {
-                preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.messages().getString("messages.access-denied")); decision.denied(DecisionObservation.Reason.ACCESS_RULE); return;
+                preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(DecisionObservation.Reason.ACCESS_RULE)); return;
             }
             LoginChecks.Permission vpnPermission = (vpnAccess.isPresent() && vpnAccess.get().getEffect() != AccessRule.Effect.DENY) || Exemptions.matches(ConnectionGuardSpigotPlugin.getInstance().getConfig().getStringList("behavior.vpn.exemptions"), clientIp, uuid, trusted)
                     ? LoginChecks.Permission.known(true) : trusted && ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.vpn.use-permission-exemption")
@@ -60,7 +61,7 @@ public class AsyncPlayerPreLoginListener implements Listener {
                     vpnPermission, geoPermission, new com.github.gerolndnr.connectionguard.api.v1.AdmissionRequest(clientIp, identity.isVerified() ? uuid : null, identity.observationTrust(), DecisionObservation.Platform.BUKKIT, decision.startedNanos() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(decision.settings().lookup.deadlineMillis))).join();
             if (identity.requiresCurrentProof() && !identity.isCurrent()) {
                 decision.identityUnavailable();
-                if (!decision.observe()) { preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.messages().getString("messages.identity-unavailable")); decision.denied(DecisionObservation.Reason.IDENTITY_UNAVAILABLE); }
+                if (!decision.observe()) preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(DecisionObservation.Reason.IDENTITY_UNAVAILABLE));
                 return;
             }
 
@@ -68,16 +69,13 @@ public class AsyncPlayerPreLoginListener implements Listener {
                 decision.admission(external.observations);
                 if (external.isDenied()) decision.flag(DecisionObservation.Flag.EXTERNAL_POLICY);
                 if (external.shouldRefuse(decision.observe())) {
-                    String message = external.isDenied() ? decision.messages().getString("messages.external-denied") : decision.messages().getString("messages.external-unavailable");
-                    preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, message);
-                    decision.denied(external.refusalReason()); return;
+                    preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(external.refusalReason())); return;
                 }
             if (checks.isCancelled()) { decision.error(); return; }
             if (!checks.isAdmitted()) {
                 decision.overload(checks.vpnExempt());
                 if (checks.shouldDenyAdmission()) {
-                    preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.messages().getString("messages.busy"));
-                    decision.denied(DecisionObservation.Reason.OVERLOAD);
+                    preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(DecisionObservation.Reason.OVERLOAD));
                 }
                 return;
             }
@@ -89,22 +87,13 @@ public class AsyncPlayerPreLoginListener implements Listener {
             decision.facts(vpnResult, currentGeo, checks.vpnExempt(), checks.geoExempt(), asOf);
             decision.policy(policy.vpnRule, policy.geoRule);
             if (policy.earlyDenial != null) {
-                String key = policy.earlyDenial == DecisionObservation.Reason.ACCESS_RULE ? "messages.access-denied" : "messages.lookup-unavailable";
-                preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.messages().getString(key));
-                decision.denied(policy.earlyDenial); return;
+                preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(policy.earlyDenial)); return;
             }
             if (policy.vpnFlag) {
                     decision.flag(DecisionObservation.Flag.VPN);
-                // Check if staff should be notified
-                if (ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.vpn.notify-staff")) {
-                    String notifyMessage = ChatColor.translateAlternateColorCodes(
-                            '&',
-                            decision.messages().getString("messages.vpn-notify")
-                                    .replace("%IP%", vpnResult.getIpAddress())
-                                    .replace("%NAME%", preLoginEvent.getName())
-                    );
-                    ConnectionGuardSpigotPlugin.getInstance().tasks().broadcast(notifyMessage, "connectionguard.notify.vpn");
-                }
+                boolean notify = ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.vpn.notify-staff");
+                RecentDecision flagged = decision.flagged(DecisionObservation.Reason.VPN_FLAG, policy.denial == DecisionObservation.Reason.VPN_FLAG, notify);
+                if (notify) LoginNotices.staff(decision.messages(), flagged).ifPresent(line -> ConnectionGuardSpigotPlugin.getInstance().tasks().notify(line, "connectionguard.notify.vpn"));
 
                 // Check if command should be executed on flag
                 if (!decision.observe() && ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.vpn.execute-command.enabled")) {
@@ -114,14 +103,7 @@ public class AsyncPlayerPreLoginListener implements Listener {
 
                 // Check if player should be kicked
                 if (policy.denial == DecisionObservation.Reason.VPN_FLAG) {
-                    String kickMessage = ChatColor.translateAlternateColorCodes(
-                            '&',
-                            decision.messages().getString("messages.vpn-block") + "\n" + decision.messages().getString("messages.vpn-allow-hint")
-                                    .replace("%IP%", vpnResult.getIpAddress())
-                                    .replace("%NAME%", preLoginEvent.getName())
-                    );
-
-                    preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, kickMessage); decision.denied(DecisionObservation.Reason.VPN_FLAG);
+                    preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(DecisionObservation.Reason.VPN_FLAG));
                     return;
                 }
             }
@@ -133,19 +115,9 @@ public class AsyncPlayerPreLoginListener implements Listener {
 
                 if (isGeoFlagged) {
                         decision.flag(DecisionObservation.Flag.GEO);
-                    // Check if staff should be notified
-                    if (ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.geo.notify-staff")) {
-                        String notifyMessage = ChatColor.translateAlternateColorCodes(
-                                '&',
-                                decision.messages().getString("messages.geo-notify")
-                                        .replace("%IP%", geoResult.getIpAddress())
-                                        .replace("%COUNTRY%", geoResult.getCountryName())
-                                        .replace("%CITY%", geoResult.getCityName())
-                                        .replace("%ISP%", geoResult.getIspName())
-                                        .replace("%NAME%", preLoginEvent.getName())
-                        );
-                        ConnectionGuardSpigotPlugin.getInstance().tasks().broadcast(notifyMessage, "connectionguard.notify.geo");
-                    }
+                    boolean notify = ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.geo.notify-staff");
+                    RecentDecision flagged = decision.flagged(DecisionObservation.Reason.GEO_FLAG, policy.denial == DecisionObservation.Reason.GEO_FLAG, notify);
+                    if (notify) LoginNotices.staff(decision.messages(), flagged).ifPresent(line -> ConnectionGuardSpigotPlugin.getInstance().tasks().notify(line, "connectionguard.notify.geo"));
 
                     // Check if command should be executed on flag
                     if (!decision.observe() && ConnectionGuardSpigotPlugin.getInstance().getConfig().getBoolean("behavior.geo.execute-command.enabled")) {
@@ -155,17 +127,7 @@ public class AsyncPlayerPreLoginListener implements Listener {
 
                     // Check if player should be kicked
                     if (policy.denial == DecisionObservation.Reason.GEO_FLAG) {
-                        String kickMessage = ChatColor.translateAlternateColorCodes(
-                                '&',
-                                decision.messages().getString("messages.geo-block")
-                                        .replace("%IP%", geoResult.getIpAddress())
-                                        .replace("%COUNTRY%", geoResult.getCountryName())
-                                        .replace("%CITY%", geoResult.getCityName())
-                                        .replace("%ISP%", geoResult.getIspName())
-                                        .replace("%NAME%", preLoginEvent.getName())
-                        );
-
-                        preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, kickMessage); decision.denied(DecisionObservation.Reason.GEO_FLAG);
+                        preLoginEvent.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.refuse(DecisionObservation.Reason.GEO_FLAG));
                     }
                 }
             }

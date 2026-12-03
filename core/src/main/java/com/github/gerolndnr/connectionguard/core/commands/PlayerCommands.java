@@ -27,7 +27,7 @@ public final class PlayerCommands {
     public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> reply) {
         if (args.length == 0 || !args[0].equalsIgnoreCase("player")) return false;
         MessageCatalog messages = ConnectionGuard.getMessages();
-        if (!permission.test(PERMISSION)) { reply.accept(messages.getString("ops.permission")); return true; }
+        if (!permission.test(PERMISSION)) { reply.accept(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(messages)); return true; }
         if (args.length != 2) { reply.accept(messages.getString("ops.player-usage")); return true; }
         if (args[1].equalsIgnoreCase("status")) {
             reply.accept(PlayerIntelligence.describe());

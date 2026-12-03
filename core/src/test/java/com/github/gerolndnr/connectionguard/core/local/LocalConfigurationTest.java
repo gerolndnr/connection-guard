@@ -47,6 +47,6 @@ class LocalConfigurationTest {
     @Test void localCommandsRequireTheirOwnPermissionBeforeAnyWork() {
         List<String> replies = new ArrayList<>();
         assertTrue(LocalDataCommands.handle(new String[]{"local", "update", "vpn"}, permission -> false, replies::add));
-        assertEquals(Collections.singletonList("You do not have permission for this command."), replies);
+        assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(com.github.gerolndnr.connectionguard.core.ConnectionGuard.getMessages())), replies);
     }
 }

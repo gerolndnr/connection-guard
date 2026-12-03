@@ -111,7 +111,7 @@ public final class CGWebHookHelper {
         long now = System.nanoTime(), previous = lastWarning.get();
         if (previous != Long.MIN_VALUE && now - previous < TimeUnit.SECONDS.toNanos(30)
                 || !lastWarning.compareAndSet(previous, now)) return;
-        logger.warning("Webhook unavailable; inspect notification settings and stats (details redacted; no retry).");
+        logger.warning("A webhook could not be delivered and is not retried. Check the webhook URL in config.yml; delivery counts: /cg doctor full");
     }
     /** Internal diagnostic counter; never retains renderer data or changes the connection result. */
     public static void recordInvalid() { invalid.incrementAndGet(); }

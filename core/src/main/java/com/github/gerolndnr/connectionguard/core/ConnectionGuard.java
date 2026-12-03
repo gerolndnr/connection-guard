@@ -157,7 +157,6 @@ public class ConnectionGuard {
     private static final ApiLookupBudget apiBudget = new ApiLookupBudget();
     public static ApiLookupBudget.View apiBudgetStatus() { return apiBudget.snapshot(); }
     public static String apiLookupStatus() { return "API lookup policy=" + apiPolicy.mode + "; " + apiBudget.snapshot().describe(); }
-    private static final java.util.concurrent.atomic.AtomicLong nextHostingNotice = new java.util.concurrent.atomic.AtomicLong();
     private static boolean failover;
     private static volatile Map<String, String> selectedHealthIds = Collections.emptyMap();
     private static boolean geoDisabled;
@@ -166,6 +165,10 @@ public class ConnectionGuard {
     private static long hedgeMillis;
     private static volatile com.github.gerolndnr.connectionguard.core.local.TorExitList tor;
     public static String torStatus() { return tor == null ? "Tor local layer unavailable" : tor.describe(); }
+    public static boolean torLayer() { return tor != null; }
+    /** {exits, fetchedAt, refreshFailed} of the Tor exit list; null without one. */
+    public static long[] torList() { return tor == null ? null : tor.status(); }
+    public static com.github.gerolndnr.connectionguard.core.lookup.ApiLookupBudget.View apiBudget() { return apiBudget.snapshot(); }
     public static void startTorRefresh() { if (tor != null) tor.start(); }
     private static final UncheckedVpnAdmissions uncheckedVpnAdmissions = new UncheckedVpnAdmissions();
     public static UncheckedVpnAdmissions uncheckedVpnAdmissions() { return uncheckedVpnAdmissions; }
@@ -235,6 +238,7 @@ public class ConnectionGuard {
         com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.configure(draft.observers);
         com.github.gerolndnr.connectionguard.core.commands.LocalDataCommands.configure(draft);
         com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.configure(draft.playerIntel);
+        com.github.gerolndnr.connectionguard.core.notice.RecentDecisions.open(draft.dataPath);
     }
     private static volatile GuardSettings settings = GuardSettings.defaults();
     public static synchronized GuardSettings getSettings() { return rules == null ? settings : rules.effective(settings); }
@@ -260,8 +264,9 @@ public class ConnectionGuard {
     public static synchronized com.github.gerolndnr.connectionguard.core.admission.LoginAdmission admitLogin(String ip, boolean vpnExempt, boolean geoExempt, boolean observe) {
         com.github.gerolndnr.connectionguard.core.admission.AdmissionController current = admission;
         com.github.gerolndnr.connectionguard.core.admission.LoginAdmission result = current.admit(ip, !vpnExempt || !geoExempt, observe);
-        if (result.shouldAlert() && logger != null) logger.warning("Lookup admission skipped: " + result.getReason()
-                + " retryMs=" + result.getRetryMillis() + "; " + current.describe());
+        if (result.shouldAlert() && logger != null) logger.warning(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(getMessages().text(
+                "notify.admission-" + (result.getReason() == null ? "limit" : result.getReason().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')),
+                com.github.gerolndnr.connectionguard.core.messages.Lines.span(getMessages(), Math.max(1000, result.getRetryMillis())))));
         return result;
     }
     public static String admissionStats() { return admission.describe(); }
@@ -286,7 +291,7 @@ public class ConnectionGuard {
     public static void setProviderBudget(String provider, int day, int minute) {
         health.computeIfAbsent(quotaKey(provider), key -> new ProviderHealth()).budgets(day, minute);
     }
-    public static synchronized void shutdown() { com.github.gerolndnr.connectionguard.core.http.AnnouncedLimits.clear(); apiPolicy = com.github.gerolndnr.connectionguard.core.config.ApiLookupPolicy.defaults(); apiBudget.reset(); com.github.gerolndnr.connectionguard.core.commands.MigrationCommands.shutdown(); com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(null); clearProxyCheckHandoffs(); uncheckedVpnAdmissions.close(); stopPolicyShadow(); policyObservationCapture.close(); decisionLeases.reset(); rules = null; com.github.gerolndnr.connectionguard.core.cloud.CloudSync.shutdown(); if (tor != null) { tor.close(); tor = null; } lookupRuntime.close(); com.github.gerolndnr.connectionguard.core.commands.LocalDataCommands.shutdown(); com.github.gerolndnr.connectionguard.core.extensions.AdmissionHooks.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.ExtensionRegistry.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.shutdown(); com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.shutdown(); }
+    public static synchronized void shutdown() { com.github.gerolndnr.connectionguard.core.notice.RecentDecisions.close(); com.github.gerolndnr.connectionguard.core.http.AnnouncedLimits.clear(); apiPolicy = com.github.gerolndnr.connectionguard.core.config.ApiLookupPolicy.defaults(); apiBudget.reset(); com.github.gerolndnr.connectionguard.core.commands.MigrationCommands.shutdown(); com.github.gerolndnr.connectionguard.core.migration.MigrationDatabases.setLoader(null); clearProxyCheckHandoffs(); uncheckedVpnAdmissions.close(); stopPolicyShadow(); policyObservationCapture.close(); decisionLeases.reset(); rules = null; com.github.gerolndnr.connectionguard.core.cloud.CloudSync.shutdown(); if (tor != null) { tor.close(); tor = null; } lookupRuntime.close(); com.github.gerolndnr.connectionguard.core.commands.LocalDataCommands.shutdown(); com.github.gerolndnr.connectionguard.core.extensions.AdmissionHooks.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.ExtensionRegistry.closeAll(); com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.shutdown(); com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence.shutdown(); }
 
     private static ArrayList<VpnProvider> vpnProviders;
     private static GeoProvider geoProvider;
@@ -304,7 +309,7 @@ public class ConnectionGuard {
         if(cacheProvider==null)return;
         try { if(!Boolean.TRUE.equals(cacheProvider.disband().get(5,TimeUnit.SECONDS)))throw new IllegalStateException(); }
         catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
-        catch(Exception failure){if(logger!=null)logger.warning("Cache shutdown did not finish; recent cache facts may need another lookup after restart (details redacted).");}
+        catch(Exception failure){if(logger!=null)logger.warning("The cache did not close in time. Some recent answers may be looked up again after the restart.");}
     }
 
     static void initializeCache(long timeout, TimeUnit unit) {
@@ -446,9 +451,8 @@ public class ConnectionGuard {
                         }
                     }
                     if (valid && status == ProviderVote.Status.NEGATIVE && Boolean.TRUE.equals(answer.get().getDetails().get(DetectionDetails.Type.HOSTING))) {
-                        long now = System.currentTimeMillis(), next = nextHostingNotice.get();
-                        if (logger != null && now >= next && nextHostingNotice.compareAndSet(next, now + 30000))
-                            logger.info("Hosting-only evidence observed; no default denial. Review provider votes in /cg explain and linked dashboard events.");
+                        // Counted for /cg stats; a console line per hosting login was noise without a next step.
+                        com.github.gerolndnr.connectionguard.core.notice.LoginTally.hosting();
                     }
                     CompletedSource completed = new CompletedSource(new ProviderVote(name, status, reason, elapsed(started), valid ? answer.get().getDetails() : DetectionDetails.empty(),
                             valid ? answer.get().getValidUntil() : 0, valid ? answer.get().getSourceVersion() : null, provider.isVoting()),
@@ -620,7 +624,8 @@ public class ConnectionGuard {
         if (admission != FailureReason.NONE) {
             ApiLookupBudget.View budget = apiBudgetStatus();
             if (external && admission == FailureReason.BUDGET_EXHAUSTED && budget.limit > 0 && budget.reserved >= budget.limit) {
-                if (apiBudget.claimAlert() && logger != null) logger.warning("Connection Guard daily API budget exhausted; cache/local evidence and configured failure policy remain active. " + apiLookupStatus() + ". Check /cg doctor.");
+                if (apiBudget.claimAlert() && logger != null) logger.warning(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(
+                        getMessages().text("notify.budget-used", budget.reserved, budget.limit)));
             } else alertProvider(name, state, admission);
             bounded.completeExceptionally(new LookupException(admission)); return bounded;
         }
@@ -630,6 +635,7 @@ public class ConnectionGuard {
             timeout.cancel(false);
             state.record(error == null ? FailureReason.NONE : LookupException.reason(error), error, runtime.getSettings());
             if (error != null) alertProvider(name, state, LookupException.reason(error));
+            else recovered(name, state);
             if (error == null) bounded.complete(answer); else bounded.completeExceptionally(error);
         });
         try {
@@ -648,9 +654,21 @@ public class ConnectionGuard {
         } catch (RuntimeException error) { outcome.completeExceptionally(error); }
         return bounded;
     }
+    /** One line when a source stops answering; its later failures stay quiet until it is back. */
     private static void alertProvider(String name, ProviderHealth state, FailureReason reason) {
-        if (logger != null && state.claimAlert()) logger.warning("Connection Guard provider unavailable; protection degraded: provider=" + name + " reason=" + reason
-                + "; " + state.describe() + ". Check /cg doctor and dashboard; configured failover/failure policy applies.");
+        if (logger == null || !state.claimOutage(System.currentTimeMillis())) return;
+        com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages = getMessages();
+        logger.warning(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(messages.text("notify.source-down",
+                com.github.gerolndnr.connectionguard.core.messages.SourceNames.of(quotaKey(name)),
+                messages.getString("explain.reason-" + reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')))));
+    }
+    /** One line when a source that stopped answers again. */
+    private static void recovered(String name, ProviderHealth state) {
+        long out = state.claimRecovery(System.currentTimeMillis());
+        if (out == 0 || logger == null) return;
+        com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages = getMessages();
+        logger.info(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(messages.text("notify.source-back",
+                com.github.gerolndnr.connectionguard.core.messages.SourceNames.of(quotaKey(name)), com.github.gerolndnr.connectionguard.core.messages.Lines.span(messages, out))));
     }
     private static int stricterBudget(int first, int second) { return first == 0 ? second : second == 0 ? first : Math.min(first, second); }
     public static String providerId(VpnProvider provider, int index) { return providerName(provider) + (provider.stableSourceId() ? "" : "#" + index); }

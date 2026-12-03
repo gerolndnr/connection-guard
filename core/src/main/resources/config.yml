@@ -32,6 +32,18 @@ cloud:
   contribute-player-intel: true
   # Join a network directly (fleets, hosting panels). Create the token in the dashboard.
   network-token: ""
+updates:
+  # Connection Guard tells the console and staff (permission connectionguard.notify.update) when a new
+  # version is out. The signed release list comes over connections the server already makes: from
+  # intel.connectionguard.net while Intel is on, else from the Cloud endpoint; with both off, only
+  # /cg update check asks. Nothing is downloaded until you run /cg update install. See docs/UPDATES.md.
+  notify: true
+  # stable, or beta to also be told about pre-releases.
+  channel: stable
+  # Prepare updates on their own with /cg update auto off|security|all. A prepared update is verified
+  # against the signed release list and loads at your next restart; nothing ever restarts by itself.
+  # To fix the choice in this file instead (fleets, hosting panels), set it here:
+  # auto: security
 identity:
   # Only enable after protecting the backend and verifying proxy/Floodgate forwarding.
   trust-forwarded-uuid: false

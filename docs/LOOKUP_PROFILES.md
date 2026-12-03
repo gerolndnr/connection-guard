@@ -71,7 +71,7 @@ plugin restart, not reload, clear, limit changes or profile switches. Clock roll
 cannot replenish the shared cap. Raising the cap explicitly permits more calls;
 zero disables the shared cap while retaining the day's counter and source limits.
 
-`/cg doctor` and `/cg providers` show policy, UTC day, reserved/denied counts and cap.
+`/cg doctor full` and `/cg providers` show policy, UTC day, reserved/denied counts and cap.
 Console exhaustion warnings are rate-limited; existing unchecked-admission summaries
 and counters remain applicable. Cloud protocol and dashboard-writable fields are
 unchanged in this package; the new total cap is currently a local operator setting.

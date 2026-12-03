@@ -25,7 +25,7 @@ and service ID, and passes the same global dispatcher to the bundled, relocated
 MIT notice is retained. This avoids a separate Bukkit-adapter runtime download;
 Velocity/Bungee adapters retain their own platform libraries.
 
-All three `/cg info` adapters use an immutable display snapshot. Missing/stale
+All three `/cg explain` (formerly `/cg info`) adapters use an immutable display snapshot. Missing/stale
 Geo fields and UNKNOWN VPN outcomes are displayed as `UNKNOWN`, with no invented
 GeoResult or synthetic negative observation. This is a presentation view; it
 does not change cached evidence or access rules.

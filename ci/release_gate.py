@@ -51,7 +51,7 @@ def validate_runtime_evidence(root, manifest):
         require(hashlib.sha256(content).hexdigest() == data.get("console_sha256"),
                 "Runtime log differs from its recorded qualification hash.")
         text = content.decode("utf-8")
-        require(all(marker in text for marker in ("Done (", "Overview of commands", "Config has been reloaded!")),
+        require(all(marker in text for marker in ("Done (", "Only commands you may use are shown.", "Reloaded config.yml and the messages.")),
                 "Runtime log does not show plugin startup, command execution and reload.")
         require(not any(marker in text for marker in FAILURES), "Runtime log contains a plugin/runtime error.")
     return sorted(proofs)

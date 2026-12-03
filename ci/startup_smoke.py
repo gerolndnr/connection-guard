@@ -130,7 +130,7 @@ def run(artifact, platform, runtime, directory, java, accept_eula, source_commit
 
     try:
         wait("Done (", 180)
-        for command, marker in (("cg help", "Overview of commands"), ("cg reload", "Config has been reloaded!")):
+        for command, marker in (("cg help", "Only commands you may use are shown."), ("cg reload", "Reloaded config.yml and the messages.")):
             process.stdin.write(command + "\n")
             process.stdin.flush()
             wait(marker, 30)
