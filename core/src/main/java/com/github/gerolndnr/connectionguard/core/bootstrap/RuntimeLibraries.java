@@ -44,7 +44,7 @@ public final class RuntimeLibraries {
     private static final int SOCKET_TIMEOUT_MILLIS = 5000;
     static final int DOWNLOAD_TIMEOUT_SECONDS = 20;
     private static final int MAX_REDIRECTS = 3;
-    private static final Pattern ARCHIVE = Pattern.compile("connection-guard-(\\d+\\.\\d+\\.\\d+(?:-SNAPSHOT)?)-libraries\\.jar");
+    private static final Pattern ARCHIVE = Pattern.compile("connection-guard-(\\d+\\.\\d+\\.\\d+(?:-SNAPSHOT|-(?:beta|rc)\\.\\d+)?)-libraries\\.jar");
     private static final Pattern PARTIAL = Pattern.compile("libraries-.*\\.part");
     /** A download of another start still in progress is younger than this; older partial files are leftovers. */
     private static final long PARTIAL_MAX_AGE_MILLIS = TimeUnit.MINUTES.toMillis(10);

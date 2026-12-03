@@ -4,12 +4,14 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 import warnings
 import zipfile
 
-from release_gate import QualificationError, validate_runtime_evidence
+from release_gate import (QualificationError, class_with_version, validate_benchmark, validate_distribution,
+                          validate_release_texts, validate_runtime_evidence)
 from startup_smoke import RUNTIMES
 from verify_artifact import verify, PACKAGE
 
@@ -343,6 +345,171 @@ class ArtifactRegressionTest(unittest.TestCase):
                                 target.writestr(name, source.read(name))
                     with self.assertRaisesRegex(ValueError, "bStats runtime dependency"):
                         verify(broken, version)
+
+
+def class_file(version):
+    """A class file whose constant pool holds the version, after a long (two slots) so the walk must count right."""
+    text = version.encode()
+    pool = [b"\x01" + (7).to_bytes(2, "big") + b"Example", b"\x05" + (7).to_bytes(8, "big"),
+            b"\x01" + len(text).to_bytes(2, "big") + text, b"\x08" + (4).to_bytes(2, "big")]
+    return b"\xca\xfe\xba\xbe\x00\x00\x00\x34" + (6).to_bytes(2, "big") + b"".join(pool) + b"\x00\x21rest"
+
+
+def plugin_jar(path, version, extra=b"same"):
+    with zipfile.ZipFile(path, "w") as jar:
+        jar.writestr("velocity-plugin.json", json.dumps({"id": "connectionguard", "version": version}))
+        jar.writestr("plugin.yml", "name: ConnectionGuard\nversion: " + version + "\n")
+        jar.writestr("com/example/BuildVersion.class", class_file(version))
+        jar.writestr("com/example/Other.class", extra)
+    return path
+
+
+class ReleaseCandidateBenchmarkTest(unittest.TestCase):
+    """From 0.7.0 a release is the benchmarked release candidate with its final version number, nothing else."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "operations"
+        self.checkout = Path(self.temp.name) / "source"
+        self.root.mkdir()
+        self.checkout.mkdir()
+        self.git("init", "-q", "-b", "master")
+        self.write_source("0.7.0-rc.1", "## 0.7.0 — unreleased\n")
+        self.candidate_commit = self.commit("Release candidate 0.7.0-rc.1")
+        self.write_source("0.7.0", "## 0.7.0 — 2026-12-10\n")
+        self.release_commit = self.commit("Release 0.7.0")
+        candidate = plugin_jar(self.root / "connection-guard-0.7.0-rc.1-all.jar", "0.7.0-rc.1")
+        self.release = plugin_jar(Path(self.temp.name) / "connection-guard-0.7.0-all.jar", "0.7.0")
+        self.audit = {
+            "schema": 1, "kind": "connection-guard-rc-benchmark", "release": "0.7.0", "baseline": "0.6.2",
+            "candidate": {"version": "0.7.0-rc.1", "commit": self.candidate_commit,
+                          "sha256": hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                          "artifact": "connection-guard-0.7.0-rc.1-all.jar"},
+            "bench_commits": ["c" * 40],
+            "families": {
+                "functional": {"runs": ["47000000001"], "result": "pass"},
+                "detection": {"runs": ["47000000002"], "result": "pass", "dataset": "2026-12-08",
+                              "candidate": {"positives": 382, "blocked": 376, "negatives": 310, "refused": 2},
+                              "baseline": {"positives": 382, "blocked": 375, "negatives": 310, "refused": 2}},
+                "failure": {"runs": ["47000000003"], "result": "pass"},
+                "redis": {"runs": ["47000000004"], "result": "pass"},
+                "performance": {"runs": ["47000000005", "47000000006"], "result": "pass", "rounds": 3,
+                                "platforms": ["paper", "velocity"]},
+            },
+            "regressions": [], "report": "report.md", "verdict": "accept",
+        }
+        (self.root / "report.md").write_text("Candidate " + self.audit["candidate"]["sha256"] + " against 0.6.2: "
+                                              + ", ".join(self.audit["families"]) + ". Limits: none here.\n")
+        self.manifest = {"version": "0.7.0", "source_commit": self.release_commit, "benchmark": "audit.json"}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", *args],
+                              cwd=self.checkout, check=True, capture_output=True, text=True).stdout.strip()
+
+    def write_source(self, version, changelog):
+        (self.checkout / "build.gradle.kts").write_text('plugins { java }\n\nversion = "' + version + '"\n')
+        (self.checkout / "CHANGELOG.md").write_text("# Changelog\n\n" + changelog)
+        (self.checkout / "README.md").write_text(
+            "**Release: [0.7.0](https://github.com/gerolndnr/connection-guard/releases/tag/0.7.0).**\n")
+        (self.checkout / "core").mkdir(exist_ok=True)
+        (self.checkout / "core/Guard.java").write_text("class Guard {}\n")
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def check(self):
+        (self.root / "audit.json").write_text(json.dumps(self.audit))
+        return validate_benchmark(self.root, self.checkout, self.release, self.manifest)
+
+    def rejected(self, message=None):
+        with self.assertRaises(QualificationError) as raised:
+            self.check()
+        if message:
+            self.assertIn(message, str(raised.exception))
+
+    def test_analysed_candidate_qualifies_its_release(self):
+        result = self.check()
+        self.assertEqual(("0.7.0-rc.1", "0.6.2", []), (result["candidate"], result["baseline"], result["regressions_accepted"]))
+        validate_release_texts(self.checkout, "0.7.0")
+
+    def test_every_family_must_have_run_and_been_analysed(self):
+        for family in ("functional", "detection", "failure", "redis", "performance"):
+            original = copy.deepcopy(self.audit)
+            del self.audit["families"][family]
+            self.rejected("every family")
+            self.audit = copy.deepcopy(original)
+            self.audit["families"][family]["runs"] = []
+            self.rejected("runs are missing")
+            self.audit = copy.deepcopy(original)
+            self.audit["families"][family]["result"] = "unknown"
+            self.rejected("not analysed")
+            self.audit = original
+
+    def test_a_regression_needs_the_owners_acceptance(self):
+        self.audit["families"]["detection"]["candidate"]["refused"] = 3
+        self.rejected("must be analysed")
+        self.audit["families"]["detection"]["result"] = "regression"
+        self.rejected("owner's acceptance")
+        self.audit["regressions"] = [{"family": "detection", "finding": "One more refused residential address",
+                                      "owner_accepted": "Gero, 2026-12-09: accepted for 0.7.0"}]
+        self.assertEqual(["detection"], self.check()["regressions_accepted"])
+
+    def test_detection_on_another_dataset_or_few_rounds_is_not_comparable(self):
+        self.audit["families"]["detection"]["candidate"]["positives"] = 381
+        self.rejected("same dataset")
+        self.audit["families"]["detection"]["candidate"]["positives"] = 382
+        self.audit["families"]["performance"]["rounds"] = 1
+        self.rejected("three rounds")
+
+    def test_not_accepted_or_not_a_release_candidate_fails(self):
+        self.audit["verdict"] = "reject"
+        self.rejected("did not accept")
+        self.audit["verdict"] = "accept"
+        self.audit["candidate"]["version"] = "0.7.0-SNAPSHOT"
+        self.rejected("release candidate")
+        self.audit["candidate"]["version"] = "0.7.0-rc.1"
+        self.audit["baseline"] = "0.7.0"
+        self.rejected("last release")
+
+    def test_report_must_be_the_analysis_of_this_candidate(self):
+        (self.root / "report.md").write_text("A report about something else.\n")
+        self.rejected("analysis report")
+
+    def test_other_candidate_jar_or_release_jar_fails(self):
+        plugin_jar(self.root / "connection-guard-0.7.0-rc.1-all.jar", "0.7.0-rc.1", extra=b"rebuilt")
+        self.rejected("differs from the one that was benchmarked")
+        # Even analysed in full, a candidate that is not the release's build does not qualify it.
+        self.audit["candidate"]["sha256"] = hashlib.sha256(
+            (self.root / "connection-guard-0.7.0-rc.1-all.jar").read_bytes()).hexdigest()
+        (self.root / "report.md").write_text(self.audit["candidate"]["sha256"] + " 0.6.2 " + " ".join(self.audit["families"]))
+        self.rejected("Other.class differs")
+
+    def test_code_changed_after_the_candidate_fails(self):
+        (self.checkout / "core/Guard.java").write_text("class Guard { int changed; }\n")
+        self.manifest["source_commit"] = self.commit("A fix after the benchmark")
+        self.rejected("core/Guard.java")
+
+    def test_documentation_after_the_candidate_is_fine_but_the_build_file_only_for_the_version(self):
+        (self.checkout / "docs").mkdir()
+        (self.checkout / "docs/RELEASING.md").write_text("Notes\n")
+        self.manifest["source_commit"] = self.commit("Docs")
+        self.check()
+        (self.checkout / "build.gradle.kts").write_text('plugins { java }\n\nversion = "0.7.0"\nextra = 1\n')
+        self.manifest["source_commit"] = self.commit("Build change")
+        self.rejected("only the version")
+
+    def test_constant_pool_rewrite_and_release_texts(self):
+        self.assertEqual(class_file("0.7.0"), class_with_version(class_file("0.7.0-rc.1"), b"0.7.0-rc.1", b"0.7.0"))
+        self.assertIsNone(class_with_version(b"not a class", b"a", b"b"))
+        with self.assertRaises(QualificationError):
+            validate_release_texts(self.checkout, "0.7.1")
+        with self.assertRaises(QualificationError):
+            validate_distribution(self.release, {"version": "0.7.0"})
 
 
 if __name__ == "__main__":

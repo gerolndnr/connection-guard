@@ -86,7 +86,9 @@ val runtimeLibraryMetadata by tasks.registering {
     doLast {
         val archive = pack.get().asFile
         val checksum = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(archive.readBytes()))
-        val url = if (releaseVersion.endsWith("-SNAPSHOT")) "" else
+        // Only a stable release (X.Y.Z) has a GitHub release to download from; snapshots and release candidates are
+        // preinstalled.
+        val url = if (!Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(releaseVersion)) "" else
             "https://github.com/gerolndnr/connection-guard/releases/download/$releaseVersion/${archive.name}"
         val manifest = runtimeManifest.get().asFile
         manifest.parentFile.mkdirs()

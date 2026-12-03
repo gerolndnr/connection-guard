@@ -80,6 +80,14 @@ class RuntimeLibrariesTest {
                 offline.get(3));
         assertEquals(5, offline.size());
 
+        // A release candidate is not downloaded either: it is measured before its release exists.
+        List<String> candidate = RuntimeLibraries.lines("en", "connection-guard-0.7.0-rc.1-libraries.jar",
+                ARCHIVE.resolveSibling("connection-guard-0.7.0-rc.1-libraries.jar"), "",
+                new RuntimeLibraries.Problem("startup.libraries.cause-offline"));
+        assertEquals("Connection Guard 0.7.0-rc.1 did not start: it could not load its library file.", candidate.get(0));
+        assertEquals("  Or      Use connection-guard-0.7.0-rc.1-all.jar instead: it contains the libraries and needs no download.",
+                candidate.get(4));
+
         List<String> damaged = RuntimeLibraries.lines("en", null, null, null, new RuntimeLibraries.Problem("startup.libraries.cause-damaged"));
         assertEquals(Arrays.asList(
                 "Connection Guard did not start: it could not load its library file.",
