@@ -33,7 +33,7 @@ class BanPluginConnectorsTest {
         PlayerIntelUploads.flushMillis = TimeUnit.HOURS.toMillis(1);
         PlayerIntelUploads.followUpMillis = TimeUnit.HOURS.toMillis(1);
         sink = new PlayerIntelUploadsTest.FakeSink();
-        PlayerIntelUploads.start(sink, true, dir, Logger.getLogger("test"));
+        PlayerIntelUploads.start(sink, true, Logger.getLogger("test"));
         PlayerIntelUploads.runtimeForTest().tick(); // probe: everything is taken
     }
 

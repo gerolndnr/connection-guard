@@ -66,7 +66,7 @@ class PlayerIntelUploadsTest {
         PlayerIntelUploads.followUpMillis = TimeUnit.HOURS.toMillis(1);
         PlayerIntelUploads.clock = now::get;
         sink = new FakeSink();
-        PlayerIntelUploads.start(sink, true, dir, Logger.getLogger("test"));
+        PlayerIntelUploads.start(sink, true, Logger.getLogger("test"));
     }
 
     @AfterEach void stop() {
@@ -122,7 +122,7 @@ class PlayerIntelUploadsTest {
         JsonObject login = sink.last().getAsJsonArray("items").get(0).getAsJsonObject();
         assertNotEquals(probe.get("batch_id"), sink.last().get("batch_id"));
         assertEquals(0, runtime().queuedForTest());
-        assertTrue(Files.exists(dir.resolve(PlayerIntelUploads.NOTICE_MARKER)), "one console notice once contributions are active");
+        assertFalse(Files.exists(dir.resolve("player-intel-notice-v1")), "no console notice, so no marker");
         assertEquals("login_observation", login.get("kind").getAsString());
         assertEquals(PLAYER.toString(), login.get("uuid").getAsString());
         assertEquals("Example_Player", login.get("name").getAsString());
@@ -238,7 +238,7 @@ class PlayerIntelUploadsTest {
         runtime().tick();
         assertEquals("opted_out", runtime().pausedForTest());
         assertEquals(0, runtime().queuedForTest());
-        assertFalse(Files.exists(dir.resolve(PlayerIntelUploads.NOTICE_MARKER)));
+        assertFalse(Files.exists(dir.resolve("player-intel-notice-v1")));
         loginAndJoin(PLAYER, "Example_Player", "198.51.100.23");
         assertFalse(PunishmentFeeds.issued("litebans", "bans:1", PLAYER, PunishmentRecord.Type.BAN, "x", NOW, 0, false));
         assertEquals(0, runtime().queuedForTest());

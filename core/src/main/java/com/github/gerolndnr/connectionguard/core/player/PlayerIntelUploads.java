@@ -10,8 +10,6 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.*;
@@ -31,7 +29,6 @@ import java.util.regex.Pattern;
  * An unlinked server sends nothing at all, and unlinking drops whatever was collected.
  */
 public final class PlayerIntelUploads {
-    public static final String NOTICE_MARKER = "player-intel-notice-v1";
     static final int QUEUE_MAX = 5000, BATCH_ITEMS = 500, PENDING_MAX = 4096, RECENT_MAX = 8192;
     /** apps/api refuses bodies over 512 KiB after decompression; logins with textures are about 1.6 KB each. */
     static final int BATCH_BYTES = 384 * 1024;
@@ -86,9 +83,9 @@ public final class PlayerIntelUploads {
 
     // ---- lifecycle (CloudSync) ----------------------------------------------------------------
 
-    public static synchronized void start(Sink sink, boolean contribute, Path noticeDirectory, Logger log) {
+    public static synchronized void start(Sink sink, boolean contribute, Logger log) {
         stop();
-        runtime = new Runtime(sink, contribute, noticeDirectory, log);
+        runtime = new Runtime(sink, contribute, log);
     }
 
     /** cloud.contribute-player-intel after a reload; turning it off drops everything collected. */
@@ -281,7 +278,6 @@ public final class PlayerIntelUploads {
 
     static final class Runtime {
         private final Sink sink;
-        private final Path noticeDirectory;
         private final Logger log;
         private final ScheduledThreadPoolExecutor worker;
         private final Object lock = new Object();
@@ -302,8 +298,8 @@ public final class PlayerIntelUploads {
         private long accepted, rejected, dropped, batches, failures;
         private String lastFailure;
 
-        Runtime(Sink sink, boolean contribute, Path noticeDirectory, Logger log) {
-            this.sink = sink; this.contribute = contribute; this.noticeDirectory = noticeDirectory; this.log = log;
+        Runtime(Sink sink, boolean contribute, Logger log) {
+            this.sink = sink; this.contribute = contribute; this.log = log;
             worker = new ScheduledThreadPoolExecutor(1, task -> {
                 Thread thread = new Thread(task, "ConnectionGuard-intel-uploads"); thread.setDaemon(true); return thread;
             });
@@ -441,7 +437,7 @@ public final class PlayerIntelUploads {
             // apps/api answers intel_unavailable with a short retry_in when Intel Cloud failed, a day when there is none.
             boolean unavailable = status == 404 || error.equals("intel_unavailable") && retry >= TimeUnit.HOURS.toMillis(1);
             if (status == 429 || status >= 500 && !unavailable) { retryLater(batch, now, retry, status == 429 ? "rate_limited" : "http_" + status); return; }
-            boolean more = false, active = false;
+            boolean more = false;
             synchronized (lock) {
                 if (inflight != batch) return; // dropped meanwhile (unlink, switched off)
                 inflight = null;
@@ -455,7 +451,6 @@ public final class PlayerIntelUploads {
                         clear(); kinds = Collections.emptySet(); pause("opted_out", now, retry > 0 ? retry : TimeUnit.HOURS.toMillis(1));
                         return;
                     }
-                    active = (kinds == null || paused != null) && !taken.isEmpty();
                     kinds = Collections.unmodifiableSet(taken);
                     paused = null; pausedUntil = 0;
                     queue.removeIf(i -> { if (kinds.contains(i.kind)) return false; dropped++; return true; });
@@ -482,7 +477,6 @@ public final class PlayerIntelUploads {
                     if (!batch.probe) dropped += batch.items.size();
                 }
             }
-            if (active) notice();
             if (more) followUp();
         }
 
@@ -518,19 +512,6 @@ public final class PlayerIntelUploads {
                 if (seconds > 0 && seconds <= 86_400) return TimeUnit.SECONDS.toMillis(seconds);
             }
             return header > 0 ? header : 0;
-        }
-
-        private void notice() {
-            if (noticeDirectory == null) return;
-            Path marker = noticeDirectory.resolve(NOTICE_MARKER);
-            if (Files.exists(marker)) return;
-            log.info("Connection Guard contributes to Player Intelligence for your network: for verified accounts, the login (name,"
-                    + " skin and, for alt-account counts, the address, which Intel Cloud hashes at once) and the bans, mutes, warnings"
-                    + " and kicks of a supported ban plugin as type, duration and category, never the reason text or staff names."
-                    + " Set cloud.contribute-player-intel: false to turn it off here, or turn contributions off for the network"
-                    + " in the dashboard. Privacy: https://connectionguard.net/privacy#player-intelligence");
-            try { Files.createDirectories(noticeDirectory); Files.write(marker, new byte[0]); }
-            catch (IOException unwritable) { /* shown again next time */ }
         }
 
         String describe(String connectors) {

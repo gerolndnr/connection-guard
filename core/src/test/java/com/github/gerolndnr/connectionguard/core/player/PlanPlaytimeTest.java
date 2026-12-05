@@ -56,7 +56,7 @@ class PlanPlaytimeTest {
         PlanConnector.clock = now::get;
         PlanConnector.pauseMillis = 0;
         sink = new PlayerIntelUploadsTest.FakeSink();
-        PlayerIntelUploads.start(sink, true, dir, Logger.getLogger("test"));
+        PlayerIntelUploads.start(sink, true, Logger.getLogger("test"));
         PlanConnector.start(plan);
     }
 

@@ -79,7 +79,7 @@ class CloudSyncTest {
         final List<String> links = new CopyOnWriteArrayList<>();
         final List<String> events = new CopyOnWriteArrayList<>();
         @Override public void off(String reason) { events.add("off " + reason); }
-        @Override public void on(String host, boolean privacyNotice, boolean errorReports) { events.add("on " + host + " privacy=" + privacyNotice + " errors=" + errorReports); }
+        @Override public void on(String host) { events.add("on " + host); }
         @Override public void link(String url) { links.add(url); events.add("link " + url); }
         @Override public void linked(String networkName, boolean justLinked) { events.add("linked " + networkName + " just=" + justLinked); }
     }
@@ -153,7 +153,7 @@ class CloudSyncTest {
         assertFalse(CloudSync.takeJoinNotice(UUID.randomUUID(), true, false).isPresent());
     }
 
-    @Test void freshInstallHandsTheDisclosureToTheConsoleAndRecordsItAsShown() throws Exception {
+    @Test void cloudStartPrintsNoPrivacyNoticeAndKeepsNoNoticeMarkers() throws Exception {
         ConsoleRecorder console = new ConsoleRecorder();
         CloudSync.setConsole(console);
         List<String> logged = new CopyOnWriteArrayList<>();
@@ -165,12 +165,13 @@ class CloudSyncTest {
         Logger logger = Logger.getLogger("test"); logger.addHandler(handler);
         try { startSync(Collections.emptyMap()); }
         finally { logger.removeHandler(handler); }
-        assertEquals("on 127.0.0.1 privacy=true errors=true", console.events.get(0));
-        assertTrue(logged.stream().noneMatch(line -> line.startsWith("Connection Guard Cloud is on") || line.startsWith("Connection Guard error reports are on")));
-        assertTrue(Files.exists(dir.resolve("cloud/notice-v1")));
-        assertTrue(Files.exists(dir.resolve("cloud/error-reports-notice-v1")));
+        assertEquals("on 127.0.0.1", console.events.get(0));
+        assertTrue(logged.stream().noneMatch(line -> line.startsWith("Connection Guard Cloud is on") || line.startsWith("Connection Guard error reports are on")
+                || line.startsWith("Connection Guard shares network signals")), logged.toString());
+        assertFalse(Files.exists(dir.resolve("cloud/notice-v1")));
+        assertFalse(Files.exists(dir.resolve("cloud/error-reports-notice-v1")));
         CloudSync.stop(); startSync(Collections.emptyMap());
-        assertEquals("on 127.0.0.1 privacy=false errors=true", console.events.get(console.events.size() - 1));
+        assertEquals("on 127.0.0.1", console.events.get(console.events.size() - 1));
     }
 
     @Test void newInstallRegistersRightAwaySoItsLinkIsReadyAtStartup() throws Exception {
@@ -276,7 +277,7 @@ class CloudSyncTest {
         assertFalse(CloudSync.takeJoinNotice(staff, true, false).isPresent());
     }
 
-    @Test void existingInstallGetsOneErrorReportingNoticeAcrossReloadsAndRestarts() throws Exception {
+    @Test void existingInstallGetsNoErrorReportingNoticeAcrossReloadsAndRestarts() throws Exception {
         Files.createDirectories(dir.resolve("cloud")); Files.write(dir.resolve("cloud/notice-v1"), new byte[0]);
         java.util.concurrent.atomic.AtomicInteger notices = new java.util.concurrent.atomic.AtomicInteger();
         java.util.logging.Handler handler = new java.util.logging.Handler() {
@@ -288,10 +289,10 @@ class CloudSyncTest {
         };
         Logger logger = Logger.getLogger("test"); logger.addHandler(handler);
         try {
-            startSync(Collections.emptyMap()); assertEquals(1, notices.get());
+            startSync(Collections.emptyMap()); assertEquals(0, notices.get());
             startSync(Collections.emptyMap()); startSync(Collections.singletonMap("cloud.error-reports", false));
             startSync(Collections.emptyMap()); CloudSync.stop(); startSync(Collections.emptyMap());
-            assertEquals(1, notices.get()); assertTrue(Files.exists(dir.resolve("cloud/error-reports-notice-v1")));
+            assertEquals(0, notices.get()); assertFalse(Files.exists(dir.resolve("cloud/error-reports-notice-v1")));
         } finally { logger.removeHandler(handler); }
     }
 
@@ -458,7 +459,7 @@ class CloudSyncTest {
         assertEquals(1, later.getAsJsonObject("signals").getAsJsonArray("prefixes").get(0).getAsJsonObject().get("logins").getAsLong());
     }
 
-    @Test void existingInstallGetsOneSignalsNoticeAndNoneWhenOptedOut() throws Exception {
+    @Test void contributingSignalsPrintsNoConsoleNotice() throws Exception {
         java.util.concurrent.atomic.AtomicInteger notices = new java.util.concurrent.atomic.AtomicInteger();
         java.util.logging.Handler handler = new java.util.logging.Handler() {
             @Override public void publish(java.util.logging.LogRecord record) {
@@ -470,10 +471,9 @@ class CloudSyncTest {
         Logger logger = Logger.getLogger("test"); logger.addHandler(handler);
         try {
             startSync(Collections.singletonMap("cloud.contribute-signals", false)); link(); assertEquals(0, notices.get());
-            startSync(Collections.emptyMap()); assertEquals(1, notices.get(), "linked, contributing");
-            CloudSync.stop(); startSync(Collections.emptyMap()); syncResponse = unclaimed(); link(); assertEquals(1, notices.get());
-            CloudSync.stop(); Files.delete(dir.resolve("cloud/signals-notice-v1"));
-            startSync(Collections.emptyMap()); assertEquals(0, notices.get() - 1, "no notice before the link state is known");
+            startSync(Collections.emptyMap()); assertEquals(0, notices.get(), "linked and contributing, still no notice");
+            CloudSync.stop(); startSync(Collections.emptyMap()); syncResponse = unclaimed(); link(); assertEquals(0, notices.get());
+            assertFalse(Files.exists(dir.resolve("cloud/signals-notice-v1")));
         } finally { logger.removeHandler(handler); }
     }
 

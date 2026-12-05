@@ -31,7 +31,7 @@ class StartupConsoleTest {
 
     @Test void newInstallationPrintsOneBlockOnceTheServerIsUpAndTheLinkIsReady() {
         StartupConsole console = begin(true);
-        console.on("api.connectionguard.net", true, true);
+        console.on("api.connectionguard.net");
         console.link(LINK);
         assertTrue(printed.isEmpty(), "nothing before the server has finished starting");
         StartupConsole.ready();
@@ -44,18 +44,18 @@ class StartupConsoleTest {
         assertTrue(block.contains("  Mode        Enforce · VPNs, proxies, Tor and hosting networks are refused"), block.toString());
         assertTrue(block.contains("  Detection   Connection Guard Intel, Tor exit list, 3 lookup services"), block.toString());
         assertTrue(block.contains("  Dashboard   " + LINK), block.toString());
-        assertTrue(block.contains("  Privacy     Until linked, only anonymous totals and error reports"), block.toString());
-        assertTrue(block.contains("              go to api.connectionguard.net, never IPs or player data."), block.toString());
+        assertFalse(all().contains("Privacy"), "what is sent is in docs/PRIVACY.md, not in the console");
+        assertFalse(all().contains("anonymous totals"));
         assertTrue(block.contains("  Help        /cg help · connectionguard.net/guides"), block.toString());
         assertFalse(all().toLowerCase(Locale.ROOT).contains("free"), "the product speaks of value, not price");
         StartupConsole.ready();
-        console.on("api.connectionguard.net", false, true);
+        console.on("api.connectionguard.net");
         assertEquals(1, printed.size(), "never twice");
     }
 
     @Test void theLinkIsTheOnlyAccentInTheBlock() {
         StartupConsole console = begin(true);
-        console.on("api.connectionguard.net", true, true);
+        console.on("api.connectionguard.net");
         StartupConsole.ready();
         console.link(LINK);
         List<ConsoleLine.Span> accents = printed.get(0).stream().flatMap(line -> line.spans.stream())
@@ -70,7 +70,7 @@ class StartupConsoleTest {
         for (String language : Arrays.asList("en", "de", "es")) {
             printed.clear();
             StartupConsole console = begin(true, false, language);
-            console.on("api.connectionguard.net", true, true);
+            console.on("api.connectionguard.net");
             console.link(LINK);
             StartupConsole.ready();
             List<String> rows = text(0).subList(4, text(0).size() - 1);
@@ -89,13 +89,12 @@ class StartupConsoleTest {
     @Test void withoutAnAnswerTheBlockWaitsBrieflyThenTheLinkFollowsOnItsOwn() throws Exception {
         StartupConsole.linkWaitMillis = 50;
         StartupConsole console = begin(true);
-        console.on("api.connectionguard.net", true, false);
+        console.on("api.connectionguard.net");
         StartupConsole.ready();
         for (int i = 0; i < 200 && printed.isEmpty(); i++) Thread.sleep(10);
         assertEquals(1, printed.size());
         assertTrue(all().contains("Your personal link appears here as soon as api.connectionguard.net answers."));
-        assertTrue(all().contains("Until linked, only anonymous totals"));
-        assertFalse(all().contains("error reports"), "error reports are only mentioned when they are on");
+        assertFalse(all().contains("anonymous totals"), "no privacy notice in the console");
         console.link(LINK);
         assertEquals(2, printed.size());
         assertEquals(Collections.singletonList("Link your dashboard: " + LINK + " (valid 24 hours)"), text(1));
@@ -103,7 +102,7 @@ class StartupConsoleTest {
 
     @Test void linkingWhileRunningIsConfirmed() {
         StartupConsole console = begin(true);
-        console.on("api.connectionguard.net", true, true);
+        console.on("api.connectionguard.net");
         console.link(LINK);
         StartupConsole.ready();
         console.linked("Skyline Network", true);
@@ -112,7 +111,7 @@ class StartupConsoleTest {
 
     @Test void aNetworkTokenInstallationIsShownAsLinked() {
         StartupConsole console = begin(true);
-        console.on("api.connectionguard.net", true, true);
+        console.on("api.connectionguard.net");
         StartupConsole.ready();
         assertTrue(printed.isEmpty());
         console.linked("Skyline Network", false);
@@ -156,7 +155,7 @@ class StartupConsoleTest {
 
     @Test void laterStartsGetOneStatusLineAndTheLinkWhileUnlinked() {
         StartupConsole console = begin(false);
-        console.on("api.connectionguard.net", false, true);
+        console.on("api.connectionguard.net");
         StartupConsole.ready();
         assertEquals(Collections.singletonList("Connection Guard  0.6.3 · Protection active · Enforce"), text(0));
         console.link(LINK);
@@ -165,7 +164,7 @@ class StartupConsoleTest {
 
     @Test void aLinkedServerKnownBeforeReadyStaysOnOneLine() {
         StartupConsole console = begin(false);
-        console.on("api.connectionguard.net", false, true);
+        console.on("api.connectionguard.net");
         console.linked("Skyline Network", false);
         StartupConsole.ready();
         assertEquals(Collections.singletonList("Connection Guard  0.6.3 · Protection active · Enforce · linked to \"Skyline Network\""), text(0));
@@ -174,26 +173,25 @@ class StartupConsoleTest {
 
     @Test void aLinkedServerConfirmedAfterTheStatusLineGetsAQuietLine() {
         StartupConsole console = begin(false);
-        console.on("api.connectionguard.net", false, true);
+        console.on("api.connectionguard.net");
         StartupConsole.ready();
         console.linked("Skyline Network", false);
         assertEquals(Collections.singletonList("Dashboard linked to \"Skyline Network\"."), text(1));
         assertEquals(ConsoleLine.Style.MUTED, printed.get(1).get(0).spans.get(0).style);
     }
 
-    @Test void aDisclosureDueOnALaterStartFollowsTheStatusLine() {
+    @Test void aLaterStartPrintsNoPrivacyNoticeAfterTheStatusLine() {
         StartupConsole console = begin(false);
-        console.on("api.connectionguard.net", true, true);
+        console.on("api.connectionguard.net");
         assertTrue(printed.isEmpty());
         StartupConsole.ready();
-        List<String> lines = text(0);
-        assertEquals(4, lines.size(), lines.toString());
-        assertEquals("Connection Guard · Until linked, only anonymous totals and error reports", lines.get(1));
+        assertEquals(Collections.singletonList("Connection Guard  0.6.3 · Protection active · Enforce"), text(0));
+        assertEquals(1, printed.size());
     }
 
     @Test void dashboardTextCannotColourTheConsole() {
         StartupConsole console = begin(false);
-        console.on("api.connectionguard.net", false, true);
+        console.on("api.connectionguard.net");
         StartupConsole.ready();
         console.linked("§kRainbow§r", false);
         assertFalse(printed.get(1).get(0).spans.get(0).text.contains("§"));

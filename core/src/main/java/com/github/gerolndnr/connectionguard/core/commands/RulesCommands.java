@@ -48,18 +48,20 @@ public final class RulesCommands {
                     : messages.text("rules.removed-many", removed, effectName(messages, effect), Lines.clean(wanted))))
                     .exceptionally(error -> { reply.accept(messages.getString("ops.rule-remove-failed")); return null; }); return true;
         }
-        if (args.length >= 6 && args[1].equalsIgnoreCase("add")) {
+        if (args.length >= 5 && args[1].equalsIgnoreCase("add")) {
             final AccessRule.Scope scope; final long expiry; final String reason; final String target;
             try {
                 int boundary = -1;
-                for (int i = 3; i < args.length - 2; i++) {
+                for (int i = 3; i < args.length - 1; i++) {
                     if (args[i].matches("(?i)vpn|geo|all") && (args[i+1].equalsIgnoreCase("permanent") || args[i+1].matches("[1-9][0-9]{0,5}[smhd]"))) { boundary = i; break; }
                 }
                 if (boundary < 0) throw new IllegalArgumentException("Missing scope/duration.");
                 scope = AccessRule.Scope.valueOf(args[boundary].toUpperCase(Locale.ROOT)); expiry = expiry(args[boundary+1]);
                 String raw = String.join(" ", Arrays.copyOfRange(args, 2, boundary));
                 target = raw.startsWith("\"") && raw.endsWith("\"") ? raw.substring(1, raw.length()-1) : raw;
-                reason = String.join(" ", Arrays.copyOfRange(args, boundary+2, args.length));
+                // The reason is optional; without one the rule says so in the server's language.
+                String typed = String.join(" ", Arrays.copyOfRange(args, boundary+2, args.length)).trim();
+                reason = typed.isEmpty() ? messages.getString("rules.no-reason") : typed;
                 // Validate before scheduling any write.
                 new AccessRule("validation", effect, scope, target, expiry, reason);
             } catch (IllegalArgumentException | ArithmeticException invalid) { reply.accept(messages.getString("ops.rule-invalid")); return true; }

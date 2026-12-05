@@ -42,6 +42,21 @@ class RulesCommandsTest {
         assertEquals("operator:Fixture VPN Company", ConnectionGuard.getRuleStore().snapshot().get(0).getTarget());
         assertEquals("Synthetic rule", ConnectionGuard.getRuleStore().snapshot().get(0).getReason());
     }
+    @Test void theReasonIsOptional() throws Exception {
+        CountDownLatch stored = new CountDownLatch(4);
+        List<String> replies = Collections.synchronizedList(new ArrayList<>());
+        RulesCommands.handle(new String[]{"allow", "add", "192.0.2.7", "vpn", "7d"}, permission -> true, text -> { replies.add(text); stored.countDown(); });
+        // The staff line's Allow button suggests the command with a trailing space; sent as is, that is an empty word.
+        RulesCommands.handle(new String[]{"allow", "add", "192.0.2.8", "vpn", "7d", ""}, permission -> true, text -> { replies.add(text); stored.countDown(); });
+        assertTrue(stored.await(2, TimeUnit.SECONDS), replies.toString());
+        assertTrue(replies.stream().anyMatch(text -> text.startsWith("Allowed 192.0.2.7")), replies.toString());
+        assertEquals(2, ConnectionGuard.getRuleStore().snapshot().size());
+        for (com.github.gerolndnr.connectionguard.core.rules.AccessRule rule : ConnectionGuard.getRuleStore().snapshot())
+            assertEquals("no reason given", rule.getReason());
+        List<String> usage = new ArrayList<>();
+        RulesCommands.handle(new String[]{"allow", "add", "192.0.2.9", "vpn"}, permission -> true, usage::add);
+        assertTrue(usage.get(0).contains("<time> [reason]"), usage.toString());
+    }
     @Test void anAddressRuleIsShownAndRemovedByTheAddressAsTyped() throws Exception {
         List<String> added = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch stored = new CountDownLatch(2);
