@@ -18,6 +18,12 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PolicyObservationCaptureTest {
+    /** The reply text without the shield the chat puts before a reply's first line. */
+    private static java.util.function.Consumer<String> unmarked(java.util.List<String> output) {
+        String mark = com.github.gerolndnr.connectionguard.core.messages.Lines.COMMAND + com.github.gerolndnr.connectionguard.core.messages.Lines.SHIELD
+                + " " + com.github.gerolndnr.connectionguard.core.messages.Lines.RESET;
+        return line -> output.add(line.startsWith(mark) ? line.substring(mark.length()) : line);
+    }
     @TempDir Path directory;
     private static final String LIVE_IP = "198.51.100.27";
     private static final UUID LIVE_UUID = UUID.fromString("c80703d0-689a-4ea7-96ed-685977a2c4ea");
@@ -28,7 +34,7 @@ class PolicyObservationCaptureTest {
 
     private List<String> command(String... args) {
         List<String> output = new ArrayList<>();
-        assertTrue(OperationsCommands.handle(args, permission -> true, output::add));
+        assertTrue(OperationsCommands.handle(args, permission -> true, unmarked(output)));
         return output;
     }
     private VpnResult vpn(boolean positive) {
@@ -102,7 +108,7 @@ class PolicyObservationCaptureTest {
     @Test void captureWritesRequireSeparatePermissionAndRedactedReplayRejectsIdentityRules() throws Exception {
         List<String> denied = new ArrayList<>();
         OperationsCommands.handle(new String[]{"policy", "capture", "start"},
-                permission -> permission.equals("connectionguard.command.policy"), denied::add);
+                permission -> permission.equals("connectionguard.command.policy"), unmarked(denied));
         assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())), denied);
         assertFalse(Files.exists(directory.resolve("policy")));
 

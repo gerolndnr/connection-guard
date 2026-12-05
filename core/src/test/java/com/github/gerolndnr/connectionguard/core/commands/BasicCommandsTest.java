@@ -23,7 +23,7 @@ class BasicCommandsTest {
 
     @Test void helpShowsOnlyWhatThePlayerMayUseInGroups() {
         List<String> limited = run(only("help", "explain", "stats"));
-        assertEquals("Connection Guard · Commands", limited.get(0));
+        assertEquals("⛨ Connection Guard · Commands", limited.get(0));
         assertEquals("Check", limited.get(1));
         assertTrue(limited.get(2).startsWith("  /cg explain <player|IP|code>"));
         assertTrue(limited.get(3).startsWith("  /cg stats"));
@@ -35,15 +35,23 @@ class BasicCommandsTest {
         assertFalse(all.stream().anyMatch(line -> line.contains("/cg info")), "info is folded into explain");
     }
     @Test void withoutHelpPermissionTheReplyIsTheOnePermissionText() {
-        assertEquals(Collections.singletonList("You don't have permission to use this command."), run(permission -> false));
-        assertEquals(Collections.singletonList("You don't have permission to use this command."), run(permission -> false, "reload"));
+        assertEquals(Collections.singletonList("⛨ You don't have permission to use this command."), run(permission -> false));
+        assertEquals(Collections.singletonList("⛨ You don't have permission to use this command."), run(permission -> false, "reload"));
     }
     @Test void typosGetASuggestionOnlyForPermittedCommands() {
-        assertEquals(Collections.singletonList("/cg doctr doesn't exist. Did you mean /cg doctor?"), run(permission -> true, "doctr"));
-        assertEquals(Collections.singletonList("/cg doctr doesn't exist. All commands: /cg help"), run(only("help"), "doctr"));
-        assertEquals(Collections.singletonList("/cg xyzzy doesn't exist. All commands: /cg help"), run(permission -> true, "§kxyzzy"));
+        assertEquals(Collections.singletonList("⛨ /cg doctr doesn't exist. Did you mean /cg doctor?"), run(permission -> true, "doctr"));
+        assertEquals(Collections.singletonList("⛨ /cg doctr doesn't exist. All commands: /cg help"), run(only("help"), "doctr"));
+        assertEquals(Collections.singletonList("⛨ /cg xyzzy doesn't exist. All commands: /cg help"), run(permission -> true, "§kxyzzy"));
         assertEquals(2, BasicCommands.distance("relaod", "reload"));
         assertEquals(3, BasicCommands.distance("a", "providers"));
+    }
+    @Test void chatRepliesStartWithTheShieldConsoleRepliesDoNot() {
+        List<String> chat = run(permission -> true, "help");
+        assertTrue(chat.get(0).startsWith("⛨ "), chat.get(0));
+        assertTrue(chat.stream().skip(1).noneMatch(line -> line.contains("⛨")));
+        List<String> console = new ArrayList<>();
+        OperationsCommands.handle(new String[]{"help"}, permission -> true, console::add, true);
+        assertTrue(console.stream().noneMatch(line -> line.contains("⛨")), console.get(0));
     }
     @Test void clearWithoutTargetExplainsInsteadOfClearingEverything() {
         List<String> replies = run(permission -> true, "clear");

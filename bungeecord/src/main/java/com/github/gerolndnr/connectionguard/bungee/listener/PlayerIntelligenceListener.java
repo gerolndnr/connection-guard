@@ -29,10 +29,9 @@ public final class PlayerIntelligenceListener implements Listener {
     }
 
     public static void install(ProxyServer proxy) {
-        PlayerIntelligence.setNotifier((text, permission) -> {
-            String message = com.github.gerolndnr.connectionguard.core.messages.Lines.legacy(text);
+        PlayerIntelligence.setNotifier((line, permission) -> {
             for (ProxiedPlayer player : proxy.getPlayers())
-                if (player.hasPermission(permission)) player.sendMessage(com.github.gerolndnr.connectionguard.bungee.BungeeChat.legacy(message, player.getPendingConnection().getVersion()));
+                if (player.hasPermission(permission)) player.sendMessage(com.github.gerolndnr.connectionguard.bungee.BungeeChat.render(line, player.getPendingConnection().getVersion()));
         });
     }
 }

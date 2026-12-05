@@ -1,5 +1,9 @@
 package com.github.gerolndnr.connectionguard.core.player;
 
+import com.github.gerolndnr.connectionguard.core.messages.ChatWidth;
+import com.github.gerolndnr.connectionguard.core.messages.Lines;
+import com.github.gerolndnr.connectionguard.core.messages.MessageCatalog;
+import com.github.gerolndnr.connectionguard.core.notice.ChatLine;
 import com.github.gerolndnr.connectionguard.api.v1.DecisionObservation;
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
 import com.github.gerolndnr.connectionguard.core.cloud.IntelCloudPlayerSource;
@@ -32,7 +36,7 @@ public final class PlayerIntelligence {
     private static final int QUEUE = 64, CACHE_MAX = 10000, NAMES_MAX = 2048, ADMITTED_MAX = 4096;
 
     /** Platform delivery to online players holding {@code permission}; must not block. Text uses '&' colour codes. */
-    public interface Notifier { void staff(String text, String permission); }
+    public interface Notifier { void staff(com.github.gerolndnr.connectionguard.core.notice.ChatLine line, String permission); }
 
     private static volatile Runtime runtime;
     private static volatile Notifier notifier;
@@ -119,16 +123,50 @@ public final class PlayerIntelligence {
     }
 
     /** The staff line for these flags, or null when there are none. */
+    /** The whole warning in section signs, for the console: who and every shown flag. */
     static String message(String name, UUID uuid, List<PlayerFlag> flags) {
         if (flags.isEmpty()) return null;
-        StringBuilder shown = new StringBuilder();
-        for (int i = 0; i < Math.min(SHOWN_FLAGS, flags.size()); i++) {
-            if (i > 0) shown.append("&7; ");
-            shown.append(flags.get(i).severity == PlayerFlag.Severity.WARNING ? "&c" : "&e").append(flags.get(i).text);
+        return template(ConnectionGuard.getMessages(), name, uuid, flags, SHOWN_FLAGS, Integer.MAX_VALUE);
+    }
+
+    /**
+     * The staff line: the shield, who and as many flags as fit the chat ("(+2)" for the rest, the first shortened with
+     * "…" if it alone is too long), and the Details button. The hover lists every flag.
+     */
+    static ChatLine line(String name, UUID uuid, List<PlayerFlag> flags) { return line(ConnectionGuard.getMessages(), name, uuid, flags); }
+
+    static ChatLine line(MessageCatalog messages, String name, UUID uuid, List<PlayerFlag> flags) {
+        if (flags.isEmpty()) return null;
+        String player = validName(name) ? name : uuid.toString(), command = "cg player " + player;
+        StringBuilder hover = new StringBuilder();
+        for (PlayerFlag flag : flags) hover.append(Lines.clean(flag.text)).append('\n');
+        hover.append(messages.text("notify.details-hover", player));
+        ChatLine.Builder probe = ChatLine.builder().mark().text("").run(messages.getString("notify.details"), null, command);
+        int room = ChatWidth.CHAT - probe.width();
+        String text = null;
+        for (int shown = Math.min(SHOWN_FLAGS, flags.size()); shown >= 1; shown--) {
+            text = template(messages, name, uuid, flags, shown, Integer.MAX_VALUE);
+            if (ChatWidth.width(text) <= room) break;
+            if (shown == 1) {
+                int over = ChatWidth.width(text) - room;
+                text = template(messages, name, uuid, flags, 1, Math.max(0, ChatWidth.width(Lines.clean(flags.get(0).text)) - over));
+            }
         }
-        if (flags.size() > SHOWN_FLAGS) shown.append(" &7(+").append(flags.size() - SHOWN_FLAGS).append(')');
+        return ChatLine.builder().mark().text(text, hover.toString(), command)
+                .run(messages.getString("notify.details"), messages.text("notify.details-hover", player), command).build();
+    }
+
+    /** The operator's template with the first {@code shown} flags, the first at most {@code firstWidth} pixels wide. */
+    private static String template(MessageCatalog messages, String name, UUID uuid, List<PlayerFlag> flags, int shown, int firstWidth) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < Math.min(shown, flags.size()); i++) {
+            if (i > 0) out.append("&7; ");
+            String text = Lines.clean(flags.get(i).text);
+            out.append(flags.get(i).severity == PlayerFlag.Severity.WARNING ? "&c" : "&e").append(i == 0 ? ChatWidth.fit(text, firstWidth) : text);
+        }
+        if (flags.size() > shown) out.append(" &7(+").append(flags.size() - shown).append(')');
         String player = validName(name) ? name : uuid.toString();
-        return ConnectionGuard.getMessages().getString("messages.player-intel-notify").replace("%NAME%", player).replace("%FLAGS%", shown.toString());
+        return Lines.legacy(messages.getString("messages.player-intel-notify").replace("%NAME%", player).replace("%FLAGS%", out.toString()));
     }
 
     static boolean validName(String name) { return name != null && name.matches("[A-Za-z0-9_]{1,16}"); }
@@ -330,10 +368,10 @@ public final class PlayerIntelligence {
             String text = message(name, report.uuid, due);
             warnings.incrementAndGet();
             Logger logger = ConnectionGuard.getLogger();
-            if (logger != null) logger.info(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(com.github.gerolndnr.connectionguard.core.messages.Lines.legacy(text)));
+            if (logger != null) logger.info(Lines.plain(text));
             Notifier target = notifier;
             if (current.notifyStaff && target != null) {
-                try { target.staff(text, NOTIFY_PERMISSION); }
+                try { target.staff(line(name, report.uuid, due), NOTIFY_PERMISSION); }
                 catch (RuntimeException failure) { PluginErrorReports.record(failure, PluginErrorReports.Context.OTHER); }
             }
         }

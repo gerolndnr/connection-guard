@@ -2,9 +2,9 @@ package com.github.gerolndnr.connectionguard.spigot.listener;
 
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
 import com.github.gerolndnr.connectionguard.core.cloud.*;
+import com.github.gerolndnr.connectionguard.core.notice.ChatLine;
 import com.github.gerolndnr.connectionguard.spigot.ConnectionGuardSpigotPlugin;
-import net.md_5.bungee.api.ChatColor;
-import net.md_5.bungee.api.chat.*;
+import com.github.gerolndnr.connectionguard.spigot.SpigotChat;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -21,13 +21,7 @@ public final class CloudDashboardNoticeListener implements Listener {
             if (!authorized || proxyBackend()) return;
             if (CloudSync.awaitingLinkState() && retry < 15) { later(player, retry + 1); return; }
             CloudSync.takeJoinNotice(player.getUniqueId(), authorized, false).ifPresent(notice -> {
-                player.sendMessage(ChatColor.AQUA + "[Connection Guard] " + ChatColor.WHITE + notice.description);
-                TextComponent link = new TextComponent("[ " + notice.action + " ]");
-                link.setColor(ChatColor.AQUA); link.setBold(true); link.setUnderlined(true);
-                link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, notice.url));
-                link.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new BaseComponent[]{new TextComponent(notice.hover)}));
-                player.spigot().sendMessage(link);
-                player.sendMessage(ChatColor.GRAY + notice.help);
+                for (ChatLine line : notice.lines()) player.spigot().sendMessage(SpigotChat.render(line));
             });
         });
     }

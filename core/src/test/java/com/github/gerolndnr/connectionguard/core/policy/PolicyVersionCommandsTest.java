@@ -18,6 +18,12 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PolicyVersionCommandsTest {
+    /** The reply text without the shield the chat puts before a reply's first line. */
+    private static java.util.function.Consumer<String> unmarked(java.util.List<String> output) {
+        String mark = com.github.gerolndnr.connectionguard.core.messages.Lines.COMMAND + com.github.gerolndnr.connectionguard.core.messages.Lines.SHIELD
+                + " " + com.github.gerolndnr.connectionguard.core.messages.Lines.RESET;
+        return line -> output.add(line.startsWith(mark) ? line.substring(mark.length()) : line);
+    }
     @TempDir Path directory;
     private GuardSettings base;
     private PolicyReplay.Snapshot candidate;
@@ -33,7 +39,7 @@ class PolicyVersionCommandsTest {
     }
     @AfterEach void cleanup() { ConnectionGuard.shutdown(); ConnectionGuard.setRequiredPositiveFlags(1); }
     private List<String> command(String... args) {
-        List<String> output = new ArrayList<>(); assertTrue(OperationsCommands.handle(args, permission -> true, output::add)); return output;
+        List<String> output = new ArrayList<>(); assertTrue(OperationsCommands.handle(args, permission -> true, unmarked(output))); return output;
     }
     private String activate() throws Exception { return ConnectionGuard.activatePolicy(candidate, candidate.fingerprint(), ConnectionGuard.policyActivationToken()); }
     private Reason denial(GuardSettings settings) {
@@ -78,7 +84,7 @@ class PolicyVersionCommandsTest {
         for (String action : Arrays.asList("activate", "rollback", "release")) {
             List<String> output = new ArrayList<>();
             OperationsCommands.handle(new String[]{"policy", action, "../secret", "PRIVATE", "PRIVATE"},
-                    permission -> permission.equals("connectionguard.command.policy"), output::add);
+                    permission -> permission.equals("connectionguard.command.policy"), unmarked(output));
             assertEquals(Collections.singletonList(com.github.gerolndnr.connectionguard.core.messages.Lines.denied(ConnectionGuard.getMessages())), output);
         }
         assertFalse(Files.exists(directory.resolve("access-rules.json"))); assertSame(base, ConnectionGuard.getSettings());

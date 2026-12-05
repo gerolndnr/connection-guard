@@ -4,6 +4,7 @@ import com.github.gerolndnr.connectionguard.api.v1.DecisionObservation.Reason;
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
 import com.github.gerolndnr.connectionguard.core.lookup.DetectionDetails;
 import com.github.gerolndnr.connectionguard.core.lookup.ProviderVote;
+import com.github.gerolndnr.connectionguard.core.messages.ChatWidth;
 import com.github.gerolndnr.connectionguard.core.messages.Lines;
 import com.github.gerolndnr.connectionguard.core.messages.MessageCatalog;
 import com.github.gerolndnr.connectionguard.core.vpn.VpnResult;
@@ -115,7 +116,11 @@ public final class LoginNotices {
         if (burst(messages, decision.at)) logger.info(Lines.plain(line));
     }
 
-    /** The staff line for a VPN or country flag with its buttons, or empty while the player's repeats are folded. */
+    /**
+     * The staff line for a VPN or country flag, or empty while the player's repeats are folded. One chat line: the shield,
+     * who and why (a click shows /cg explain), "×3" for repeats and the Allow button. Values are shortened with "…" so
+     * the line fits the chat; the hover has the whole text.
+     */
     public static Optional<ChatLine> staff(MessageCatalog messages, RecentDecision decision) {
         if (decision.reason != Reason.VPN_FLAG && decision.reason != Reason.GEO_FLAG) return Optional.empty();
         Repeats.Seen seen = STAFF.claim(key(decision), decision.at);
@@ -129,15 +134,23 @@ public final class LoginNotices {
         values.put("%REASON%", what(messages, decision));
         values.put("%COUNTRY%", country(messages, decision.country));
         values.put("%CITY%", ""); values.put("%ISP%", "");
-        String text = Lines.legacy(fill(messages.getString(key), values));
-        if (seen.attempts > 1) text = text + Lines.MUTED + " · " + messages.text("notify.again", seen.attempts, Lines.span(messages, decision.at - seen.since));
-        ChatLine.Builder line = ChatLine.builder().prefix("[" + messages.getString("startup.name") + "] ")
-                .text(text, messages.text("notify.hover", decision.ip, Lines.date(messages, decision.at)))
-                .run(messages.getString("notify.why"), messages.text("notify.why-hover", decision.code), "cg explain " + decision.code);
+        String template = messages.getString(key);
+        int room = ChatWidth.CHAT - staffLine(messages, decision, seen, vpn, "", "").width();
+        String full = Lines.legacy(fill(template, values)), shown = ChatLine.fitted(template, values, room, "%REASON%", "%COUNTRY%", "%NAME%");
+        String hover = (shown.equals(full) ? "" : Lines.plain(full) + "\n") + messages.text("notify.hover", decision.ip, Lines.date(messages, decision.at))
+                + "\n" + messages.text("notify.why-hover", decision.code);
+        return Optional.of(staffLine(messages, decision, seen, vpn, shown, hover).build());
+    }
+
+    private static ChatLine.Builder staffLine(MessageCatalog messages, RecentDecision decision, Repeats.Seen seen, boolean vpn, String text, String hover) {
+        String explain = "cg explain " + decision.code;
+        ChatLine.Builder line = ChatLine.builder().mark().text(text, hover, explain);
+        if (seen.attempts > 1) line.text(Lines.MUTED + " ×" + seen.attempts,
+                messages.text("notify.again", seen.attempts, Lines.span(messages, decision.at - seen.since)), explain);
         if (decision.outcome != RecentDecision.Outcome.LET_IN)
             line.suggest(messages.getString("notify.allow"), messages.getString("notify.allow-hover"),
                     "cg allow add " + decision.ip + " " + (vpn ? "vpn" : "geo") + " 7d ");
-        return Optional.of(line.build());
+        return line;
     }
 
     private static String key(RecentDecision decision) {

@@ -32,9 +32,10 @@ public final class OperationsCommands {
         return handle(args, permission, reply, false);
     }
 
-    /** Handles every subcommand, including help and unknown ones; always true. */
-    public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> reply, boolean console) {
+    /** Handles every subcommand, including help and unknown ones; always true. In the chat a reply starts with the shield. */
+    public static boolean handle(String[] args, Predicate<String> permission, Consumer<String> chatOrConsole, boolean console) {
         final MessageCatalog messages = ConnectionGuard.getMessages();
+        final Consumer<String> reply = console ? chatOrConsole : Lines.marked(chatOrConsole);
         if (MigrationCommands.handle(args, permission, reply, console)) return true;
         if (CloudCommands.handle(args, permission, reply, console)) return true;
         if (LocalDataCommands.handle(args, permission, reply)) return true;

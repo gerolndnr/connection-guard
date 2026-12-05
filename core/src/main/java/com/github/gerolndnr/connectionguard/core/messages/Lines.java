@@ -135,6 +135,15 @@ public final class Lines {
         return new float[]{h / 360.0f, s, max};
     }
 
+    /** The shield every chat notice and reply starts with. Consoles do not get it: not every console font has it. */
+    public static final String SHIELD = "⛨";
+
+    /** A reply for the chat: its first line starts with the shield. */
+    public static Consumer<String> marked(Consumer<String> reply) {
+        java.util.concurrent.atomic.AtomicBoolean first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        return line -> reply.accept(first.compareAndSet(true, false) ? COMMAND + SHIELD + " " + RESET + line : line);
+    }
+
     /** "Connection Guard · topic", the first line of a reply. */
     public static String title(MessageCatalog messages, String topic) {
         return BRAND + messages.getString("startup.name") + RESET + MUTED + " · " + TEXT + topic;

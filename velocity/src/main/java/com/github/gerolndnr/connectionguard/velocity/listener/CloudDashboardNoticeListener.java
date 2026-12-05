@@ -1,13 +1,12 @@
 package com.github.gerolndnr.connectionguard.velocity.listener;
 
 import com.github.gerolndnr.connectionguard.core.cloud.*;
+import com.github.gerolndnr.connectionguard.core.notice.ChatLine;
 import com.github.gerolndnr.connectionguard.velocity.ConnectionGuardVelocityPlugin;
+import com.github.gerolndnr.connectionguard.velocity.VelocityChat;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.*;
-import net.kyori.adventure.text.format.*;
 import java.util.concurrent.TimeUnit;
 
 public final class CloudDashboardNoticeListener {
@@ -20,10 +19,7 @@ public final class CloudDashboardNoticeListener {
             if (!player.isActive() || !player.hasPermission(CloudLinkNotice.PERMISSION)) return;
             if (CloudSync.awaitingLinkState() && retry < 15) { later(player, retry + 1); return; }
             CloudSync.takeJoinNotice(player.getUniqueId(), true, false).ifPresent(notice -> {
-                player.sendMessage(Component.text("[Connection Guard] ", NamedTextColor.AQUA).append(Component.text(notice.description, NamedTextColor.WHITE)));
-                player.sendMessage(Component.text("[ " + notice.action + " ]", NamedTextColor.AQUA, TextDecoration.BOLD, TextDecoration.UNDERLINED)
-                        .clickEvent(ClickEvent.openUrl(notice.url)).hoverEvent(HoverEvent.showText(Component.text(notice.hover))));
-                player.sendMessage(Component.text(notice.help, NamedTextColor.GRAY));
+                for (ChatLine line : notice.lines()) player.sendMessage(VelocityChat.render(line));
             });
         }).delay(2, TimeUnit.SECONDS).schedule();
     }

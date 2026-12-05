@@ -42,9 +42,9 @@ When both the proxy and its backends run Connection Guard and are linked, each l
 
 Each flag has a severity: **warning** (check before trusting the account), **notice** (worth a look) or **info** (context). `notify-severity: warning` (default) announces warnings only; `notice` also announces notices. Players with `connectionguard.notify.player-intel` get one line, for example:
 
-> Connection Guard | Steve_1 - Banned for cheating on 1 other network, ban still in force. Not proof: /cg player Steve_1
+> ⛨ Steve_1: Banned for cheating on… (+1) · not proof  [Details]
 
-The same line goes to the console even with `notify-staff: false`. A player is announced at most once every 10 minutes for the same flags, so reconnects don't flood the chat. Flag texts come from Intel Cloud in English; new kinds of flags appear without a plugin update.
+It fits the chat: as many flags as fit, the rest counted, every flag in full on hover. A click on the line or on **Details** runs `/cg player Steve_1`. The console line has every shown flag in full; it goes to the console even with `notify-staff: false`. A player is announced at most once every 10 minutes for the same flags, so reconnects don't flood the chat. Flag texts come from Intel Cloud in English; new kinds of flags appear without a plugin update.
 
 ## Commands
 
