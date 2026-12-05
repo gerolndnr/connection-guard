@@ -330,7 +330,7 @@ public final class PlayerIntelligence {
             String text = message(name, report.uuid, due);
             warnings.incrementAndGet();
             Logger logger = ConnectionGuard.getLogger();
-            if (logger != null) logger.info(text.replaceAll("&[0-9A-Fa-fK-Ok-oRr]", ""));
+            if (logger != null) logger.info(com.github.gerolndnr.connectionguard.core.messages.Lines.plain(com.github.gerolndnr.connectionguard.core.messages.Lines.legacy(text)));
             Notifier target = notifier;
             if (current.notifyStaff && target != null) {
                 try { target.staff(text, NOTIFY_PERMISSION); }

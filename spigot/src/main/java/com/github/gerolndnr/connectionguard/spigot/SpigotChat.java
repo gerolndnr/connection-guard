@@ -12,6 +12,15 @@ public final class SpigotChat {
     private static final String COMMAND = "/connectionguard:";
     private SpigotChat() { }
 
+    /**
+     * Whether this server shows hex colours: Bukkit since 1.16, whose chat API has {@code ChatColor.of(String)}. Without
+     * them core writes the nearest named colour instead (Lines.hexColours).
+     */
+    public static boolean hexColours() {
+        try { ChatColor.class.getMethod("of", String.class); return true; }
+        catch (NoSuchMethodException | LinkageError absent) { return false; }
+    }
+
     public static TextComponent render(ChatLine line) {
         TextComponent out = new TextComponent("");
         for (ChatLine.Part part : line.parts) {

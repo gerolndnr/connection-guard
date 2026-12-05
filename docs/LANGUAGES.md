@@ -16,6 +16,10 @@ Use a filename stem of 1–32 ASCII letters/digits/underscores/hyphens, beginnin
 
 The original `%NAME%`, `%IP%`, `%ENTRY%` and documented geo/info placeholders remain supported in their corresponding templates. Operational/rich templates use positional `{0}`, `{1}`, etc.; keep their documented slots. Substitutions are literal and performed once. Literal command syntax and status codes are not translated. Rich webhook formatting still omits names/UUIDs/provider free text and requires separate explicit IP opt-in. Legacy TEXT templates can contain the identity placeholders you explicitly configured.
 
+## Colours
+
+Texts use `&` codes: `&0` to `&f` for the 16 named colours, `&l`, `&o`, `&n`, `&m`, `&k` for formatting and `&r` to reset. Hex colours work in two forms, `&#ff5500` and `&x&f&f&5&5&0&0`, on Paper, Folia, Spigot, Velocity and BungeeCord alike. A client or Spigot server older than 1.16 cannot show hex colours; it gets the nearest of the 16 named colours, the same one on every platform.
+
 ## Rejected reloads
 
 The adapter reads and validates the selected message document and complete provider draft before calling activation. Invalid language/file/template/policy rejects the reload and keeps active messages and security configuration. The rejection uses the currently active language and omits parser contents, paths and exceptions. Correct the files and reload again. A newly missing translation file may be copied while preparing a draft; copying alone does not activate it.

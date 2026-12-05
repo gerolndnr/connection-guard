@@ -45,6 +45,7 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        com.github.gerolndnr.connectionguard.core.messages.Lines.hexColours(SpigotChat.hexColours());
         Path archive;
         try { archive = RuntimeLibraries.prepare(getDataFolder().toPath()); }
         catch (RuntimeLibraries.Unavailable unavailable) {
