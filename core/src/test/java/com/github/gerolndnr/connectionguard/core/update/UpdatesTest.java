@@ -35,8 +35,12 @@ class UpdatesTest {
         Updates.firstCheckMillis = 3_600_000;
     }
 
-    @AfterEach void tearDown() {
+    @AfterEach void tearDown() throws Exception {
+        Updates running = Updates.current();
         Updates.stop();
+        // A staff notice saves the state on the worker (takeStaffNotice); the temporary folder can only be deleted once
+        // that write has finished, or JUnit fails the test while cleaning up.
+        if (running != null) awaitWorker(running);
         host.close();
         System.clearProperty(Updates.PROPERTY_ENDPOINT);
         System.clearProperty(Updates.PROPERTY_TRUST_KEY);
@@ -52,6 +56,11 @@ class UpdatesTest {
         });
     }
 
+    private static void awaitWorker(Updates updates) throws Exception {
+        java.lang.reflect.Field field = Updates.class.getDeclaredField("executor");
+        field.setAccessible(true);
+        assertTrue(((java.util.concurrent.ExecutorService) field.get(updates)).awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS));
+    }
     private UpdateInstaller folder() { return UpdateInstaller.updateFolder(plugins.resolve("update"), running); }
 
     private String release(String version, String severity, byte[] jar, String extra) {
