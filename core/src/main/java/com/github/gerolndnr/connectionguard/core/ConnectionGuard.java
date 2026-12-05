@@ -631,11 +631,12 @@ public class ConnectionGuard {
         }
         CompletableFuture<T> outcome = new CompletableFuture<>();
         java.util.concurrent.atomic.AtomicReference<CompletableFuture<T>> request = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<?>> starting = new java.util.concurrent.atomic.AtomicReference<>();
         ScheduledFuture<?> timeout = runtime.schedule(() -> {
             // The login no longer waits for this answer. A request still queued behind busy lookup workers is dropped
             // instead of being sent late: under a join wave such stale requests held workers and quota that the next
             // logins needed. A request already on the wire runs to its own HTTP timeout.
-            if (outcome.completeExceptionally(new LookupException(FailureReason.TIMEOUT))) cancel(request.get());
+            if (outcome.completeExceptionally(new LookupException(FailureReason.TIMEOUT))) { cancel(starting.get()); cancel(request.get()); }
         }, Math.max(0, remaining));
         outcome.whenComplete((answer, error) -> {
             timeout.cancel(false);
@@ -645,14 +646,18 @@ public class ConnectionGuard {
             if (error == null) bounded.complete(answer); else bounded.completeExceptionally(error);
         });
         try {
-            runtime.submit(() -> {
+            CompletableFuture<CompletableFuture<T>> start = runtime.submit(() -> {
                 if (outcome.isDone()) throw new LookupException(FailureReason.CANCELLED);
                 attempted.run();
                 CompletableFuture<T> started = supplier.get();
                 request.set(started);
                 if (outcome.isDone()) cancel(started); // the deadline passed while the provider was starting
                 return started;
-            }).thenCompose(future -> future).whenComplete((answer, error) -> {
+            });
+            // Still waiting for a worker when the deadline passes: dropped there, so it no longer holds a place.
+            starting.set(start);
+            if (outcome.isDone()) cancel(start);
+            start.thenCompose(future -> future).whenComplete((answer, error) -> {
                 if (error == null && answer instanceof Optional && !((Optional<?>) answer).isPresent()) outcome.completeExceptionally(new LookupException(FailureReason.INVALID_RESPONSE));
                 else if (error == null) outcome.complete(answer);
                 else {

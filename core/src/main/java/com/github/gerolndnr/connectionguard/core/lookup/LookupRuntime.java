@@ -12,9 +12,19 @@ public final class LookupRuntime implements AutoCloseable {
     private final LookupSettings settings;
     private final Set<Job<?>> jobs = new HashSet<>();
     private final Set<Deadline> deadlines = new HashSet<>();
+    /**
+     * Work that found every worker busy and the queue full. A join wave reaches the plugin in clumps (Paper releases
+     * its pre-login threads together after a stall), so a few hundred logins can submit within a millisecond although
+     * the workers clear them in about a second. Their work waits here in order instead of failing at once, which used
+     * to admit those players unchecked with most of their login deadline left. A job moves to the pool as soon as the
+     * queue has room; one whose caller stopped waiting is dropped unsent. Bounded by twice lookup.max-inflight.
+     */
+    private final ArrayDeque<Job<?>> waiting = new ArrayDeque<>();
+    private final int waitingCapacity;
     private boolean closed;
     public LookupRuntime(LookupSettings settings) {
         this.settings = settings;
+        this.waitingCapacity = 2 * settings.maxInflight;
         AtomicInteger counter = new AtomicInteger();
         ThreadFactory workers = task -> {
             Thread thread = new Thread(task, "ConnectionGuard-lookup-" + counter.incrementAndGet());
@@ -34,11 +44,32 @@ public final class LookupRuntime implements AutoCloseable {
         Job<T> job = new Job<>(supplier);
         if (closed) { job.result.completeExceptionally(new LookupException(FailureReason.CANCELLED)); return job.result; }
         jobs.add(job);
-        try { executor.execute(job); }
-        catch (RejectedExecutionException full) {
+        drain();
+        if (waiting.isEmpty() && offer(job)) return job.result;
+        if (waiting.size() >= waitingCapacity) prune();
+        if (waiting.size() >= waitingCapacity) {
             jobs.remove(job); job.result.completeExceptionally(new LookupException(FailureReason.OVERLOADED));
-        }
+        } else waiting.addLast(job);
         return job.result;
+    }
+    private boolean offer(Job<?> job) {
+        try { executor.execute(job); return true; }
+        catch (RejectedExecutionException full) { return false; }
+    }
+    /** Moves waiting work to the pool, oldest first, while the queue has room. Caller holds this monitor. */
+    private void drain() {
+        for (Job<?> next; !closed && (next = waiting.peekFirst()) != null; ) {
+            if (next.result.isDone()) { waiting.pollFirst(); jobs.remove(next); continue; }
+            if (!offer(next)) return;
+            waiting.pollFirst();
+        }
+    }
+    /** Forgets waiting work whose caller stopped waiting. Caller holds this monitor. */
+    private void prune() {
+        for (Iterator<Job<?>> it = waiting.iterator(); it.hasNext(); ) {
+            Job<?> next = it.next();
+            if (next.result.isDone()) { it.remove(); jobs.remove(next); }
+        }
     }
     /** Internal deadline callbacks only. Closing preserves their finite deadlines. */
     public synchronized ScheduledFuture<?> schedule(Runnable task, long delayMillis) {
@@ -49,7 +80,8 @@ public final class LookupRuntime implements AutoCloseable {
         return deadline;
     }
     public LookupSettings getSettings() { return settings; }
-    public int getQueueSize() { return executor.getQueue().size(); }
+    /** Jobs waiting for a worker: the pool's queue and the overflow behind it. */
+    public synchronized int getQueueSize() { return executor.getQueue().size() + waiting.size(); }
     public int getActiveWorkers() { return executor.getActiveCount(); }
     public synchronized boolean isOpen() { return !closed; }
     public synchronized boolean isIdle() {
@@ -65,7 +97,7 @@ public final class LookupRuntime implements AutoCloseable {
         List<Job<?>> unfinished;
         synchronized (this) {
             if (closed) return;
-            closed = true; unfinished = new ArrayList<>(jobs);
+            closed = true; unfinished = new ArrayList<>(jobs); waiting.clear();
             for (Runnable queued : executor.shutdownNow()) jobs.remove(queued);
             // Delayed permission/lookup deadlines must still settle their owners after shutdown.
             timer.shutdown();
@@ -77,9 +109,11 @@ public final class LookupRuntime implements AutoCloseable {
         private final CompletableFuture<T> result = new CompletableFuture<>();
         private Job(Supplier<T> supplier) { this.supplier = Objects.requireNonNull(supplier); }
         @Override public void run() {
+            // Taking this job freed a place in the queue: the oldest waiting job takes it.
+            synchronized (LookupRuntime.this) { drain(); }
             try { if (!result.isDone()) result.complete(supplier.get()); }
             catch (RuntimeException | LinkageError | AssertionError failure) { result.completeExceptionally(failure); }
-            finally { synchronized (LookupRuntime.this) { jobs.remove(this); } }
+            finally { synchronized (LookupRuntime.this) { jobs.remove(this); drain(); } }
         }
     }
     private final class Deadline implements Runnable, ScheduledFuture<Object> {
