@@ -160,7 +160,8 @@ class LookupControlTest {
         awaitIdle();
         assertEquals(0, sent.get(), "A login that gave up must not leave a late request behind.");
     }
-    @Test void workerPoolAndQueueRejectExcessWorkWithoutGrowing() throws Exception {
+    @Test void workBeyondTheQueueWaitsInOrderAndOnlyExcessIsRejected() throws Exception {
+        // One worker, one place in the queue and max-inflight 2: four more jobs wait, the fifth extra one is refused.
         try (LookupRuntime runtime = new LookupRuntime(new LookupSettings(1000, 100, 1, 1, 2, 3, 100))) {
             CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
             CompletableFuture<Integer> first = runtime.submit(() -> {
@@ -169,12 +170,89 @@ class LookupControlTest {
                 return 1;
             });
             assertTrue(started.await(1, TimeUnit.SECONDS));
-            CompletableFuture<Integer> second = runtime.submit(() -> 2);
-            CompletableFuture<Integer> rejected = runtime.submit(() -> 3);
+            List<Integer> order = Collections.synchronizedList(new ArrayList<>());
+            List<CompletableFuture<Integer>> accepted = new ArrayList<>();
+            for (int i = 2; i <= 6; i++) { int n = i; accepted.add(runtime.submit(() -> { order.add(n); return n; })); }
+            CompletableFuture<Integer> rejected = runtime.submit(() -> 7);
             assertEquals(FailureReason.OVERLOADED, LookupException.reason(assertThrows(ExecutionException.class, rejected::get)));
-            assertEquals(1, runtime.getQueueSize());
-            release.countDown(); assertEquals(1, first.get()); assertEquals(2, second.get());
+            assertEquals(5, runtime.getQueueSize());
+            release.countDown(); assertEquals(1, first.get());
+            for (CompletableFuture<Integer> job : accepted) job.get(1, TimeUnit.SECONDS);
+            assertEquals(Arrays.asList(2, 3, 4, 5, 6), order);
         }
+    }
+    @Test void waitingWorkWhoseCallerGaveUpNeverRunsAndFreesItsPlace() throws Exception {
+        // One worker, one place in the queue, two waiting places.
+        try (LookupRuntime runtime = new LookupRuntime(new LookupSettings(1000, 100, 1, 1, 1, 3, 100))) {
+            CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
+            CompletableFuture<Integer> first = runtime.submit(() -> {
+                started.countDown();
+                try { release.await(1, TimeUnit.SECONDS); } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+                return 1;
+            });
+            assertTrue(started.await(1, TimeUnit.SECONDS));
+            CompletableFuture<Integer> queued = runtime.submit(() -> 2);
+            AtomicInteger ran = new AtomicInteger();
+            CompletableFuture<Integer> gone = runtime.submit(() -> { ran.incrementAndGet(); return 3; });
+            CompletableFuture<Integer> alsoGone = runtime.submit(() -> { ran.incrementAndGet(); return 4; });
+            gone.cancel(false); alsoGone.cancel(false);
+            CompletableFuture<Integer> next = runtime.submit(() -> 5), last = runtime.submit(() -> 6);
+            assertEquals(3, runtime.getQueueSize());
+            release.countDown();
+            assertEquals(1, first.get()); assertEquals(2, queued.get(1, TimeUnit.SECONDS));
+            assertEquals(5, next.get(1, TimeUnit.SECONDS)); assertEquals(6, last.get(1, TimeUnit.SECONDS));
+            assertEquals(0, ran.get());
+        }
+    }
+    @Test void aJoinWaveArrivingAtOnceIsCheckedInsteadOfRefusedByAFullQueue() throws Exception {
+        // Paper releases its pre-login threads together after a stall: 400 logins ask within a few milliseconds.
+        // With the shipped limits (32 workers, 256 queued) every one of them must still get its answer.
+        ConnectionGuard.configureLookup(LookupSettings.defaults());
+        AtomicInteger sent = new AtomicInteger();
+        provider(ip -> ConnectionGuard.getLookupRuntime().submit(() -> {
+            sent.incrementAndGet();
+            try { Thread.sleep(40); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            return Optional.of(new VpnResult(ip, false));
+        }));
+        List<CompletableFuture<VpnResult>> wave = new ArrayList<>();
+        for (int i = 1; i <= 400; i++) wave.add(ConnectionGuard.getVpnResult("2001:db8::" + Integer.toHexString(i)));
+        Map<String, Integer> outcomes = new TreeMap<>();
+        for (CompletableFuture<VpnResult> login : wave) {
+            VpnResult result = login.get(4, TimeUnit.SECONDS);
+            outcomes.merge(result.getStatus() + "/" + result.getVotes().get(0).getReason(), 1, Integer::sum);
+        }
+        assertEquals(Collections.singletonMap(ProviderVote.Status.NEGATIVE + "/" + FailureReason.NONE, 400), outcomes);
+        assertEquals(400, sent.get());
+        awaitIdle();
+    }
+    @Test void aProviderCallStillWaitingForAWorkerAtItsDeadlineGivesUpItsPlace() throws Exception {
+        // One worker, one place in the queue, two waiting places.
+        ConnectionGuard.configureLookup(new LookupSettings(150, 100, 1, 1, 1, 3, 100));
+        AtomicInteger calls = new AtomicInteger();
+        provider(ip -> { calls.incrementAndGet(); return CompletableFuture.completedFuture(Optional.of(new VpnResult(ip, false))); });
+        LookupRuntime runtime = ConnectionGuard.getLookupRuntime();
+        CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
+        CompletableFuture<Object> busy = runtime.submit(() -> {
+            started.countDown();
+            try { release.await(2, TimeUnit.SECONDS); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            return null;
+        });
+        List<CompletableFuture<Object>> more = new ArrayList<>();
+        try {
+            assertTrue(started.await(1, TimeUnit.SECONDS));
+            more.add(runtime.submit(() -> null));
+            VpnResult late = ConnectionGuard.getVpnResult("192.0.2.1").get(1, TimeUnit.SECONDS);
+            assertEquals(FailureReason.TIMEOUT, late.getVotes().get(0).getReason());
+            long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (System.nanoTime() < limit && ConnectionGuard.providerHealth().values().stream().noneMatch(state -> state.describe().contains("last=TIMEOUT")))
+                Thread.sleep(2);
+            more.add(runtime.submit(() -> null)); more.add(runtime.submit(() -> null));
+            assertFalse(more.get(2).isCompletedExceptionally(), "The abandoned provider call must not keep its waiting place.");
+        } finally { release.countDown(); }
+        busy.get(1, TimeUnit.SECONDS);
+        for (CompletableFuture<Object> job : more) job.get(1, TimeUnit.SECONDS);
+        awaitIdle();
+        assertEquals(0, calls.get(), "A login that gave up must not reach its provider late.");
     }
     @Test void quotaPreventsTheFourthDistinctLookup() throws Exception {
         AtomicInteger calls = new AtomicInteger();

@@ -69,7 +69,8 @@ lookup:
   # Per external attempt (entire call, connect and read). Timeouts count toward circuit.failures.
   http-timeout-ms: 1500
   # Lookups wait on the network, not the CPU: enough workers keep a join wave checked
-  # (for example after a restart) instead of admitting players unchecked once the queue is full.
+  # (for example after a restart). Work beyond the queue waits for a worker within its login's
+  # deadline (up to twice max-inflight jobs) instead of admitting the player unchecked.
   workers: 32
   queue-capacity: 256
   max-inflight: 512

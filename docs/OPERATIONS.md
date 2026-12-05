@@ -24,12 +24,14 @@ These bounds are not a promise that every outage login completes within 300ms.
 | --- | --- | --- |
 | `lookup.deadline-ms` | 5000 | Whole-login wait budget, including identity inspection, permissions, admission, cache and provider queue |
 | `lookup.http-timeout-ms` | 1500 | HTTP call deadline; cannot exceed total lifetime |
-| `lookup.workers` | 8 | Maximum transport workers |
-| `lookup.queue-capacity` | 64 | Maximum queued transport jobs |
-| `lookup.max-inflight` | 128 | Maximum distinct active VPN/geo lookup keys |
+| `lookup.workers` | 32 | Maximum transport workers; HTTP calls wait on the network, so a join wave needs many |
+| `lookup.queue-capacity` | 256 | Transport jobs queued for a worker. Work of a login in flight beyond it waits in order, up to twice `lookup.max-inflight` jobs, and is dropped unsent when its login stops waiting; only work beyond that is refused (`OVERLOADED`) |
+| `lookup.max-inflight` | 512 | Maximum distinct active VPN/geo lookup keys and pending login checks |
 | `lookup.circuit.failures` | 3 | Failures before temporarily pausing a source |
 | `provider.vpn-failover.hedge-ms` | 300 in new files, 0 when missing | After this delay, the next service can start while the earlier one is pending. Its answer only decides if earlier services give no usable verdict. 0 asks strictly one after another |
 | `lookup.circuit.pause-ms` | 30000 | Circuit pause; 429 honors a longer numeric Retry-After/X-Ttl |
+
+Files written before 0.6.2 keep the workers, queue and max-inflight values they contain (then 8, 64 and 128).
 
 The same canonical IP shares each ongoing VPN lookup and each ongoing geo lookup; cancelling one caller does not cancel everyone else. IPv4-mapped IPv6 addresses map to IPv4. No hostname resolution is offered in the new operations commands. Limits bound this plugin's work; they are not network-level DDoS protection.
 

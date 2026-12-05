@@ -46,6 +46,7 @@
 
 ### VPN and proxy detection
 
+- A join wave that reaches the plugin in one clump no longer admits players unchecked because the lookup queue is full. Paper releases its waiting pre-logins together after a stall, so a few hundred logins can ask within a millisecond. Work beyond `lookup.queue-capacity` now waits in order for a worker within its login's deadline (up to twice `lookup.max-inflight` jobs) and is dropped unsent if the login stops waiting. With the shipped limits and 400 logins arriving at once, 92 were admitted unchecked before; now none are.
 - A service request whose login has already given up (`lookup.deadline-ms`) is no longer sent once a lookup worker frees up. Under a join wave such late requests held workers and quota that the next logins needed; a request already on the wire still runs to its own HTTP timeout.
 - The five-minute warning about logins admitted without a conclusive VPN check names every source and its reason (`sources={blackbox.budget_exhausted=3, ipquery.timeout=3, zowi.budget_exhausted=3}`) next to the first reason. The counts in `/cg doctor` and cloud status keep their keys.
 - Hedged VPN lookups now honor the configured provider order. A fast fallback can no longer admit a proxy while the preferred provider is still checking it. Requests still overlap during slowdowns; failover uses a new cache namespace so earlier verdicts are checked again.
