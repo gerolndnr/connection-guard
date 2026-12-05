@@ -15,6 +15,7 @@
 ### Startup console
 
 - A new installation gets one block once the server is up; every later start gets one status line (`Connection Guard 0.7.0 · Protection active · Enforce · Cloud off`) with changes for this server below it. Notices that arrive late, such as a message-file upgrade, join that block instead of standing alone.
+- The console prints no privacy notices any more: not in the first block, not after the status line, and not when error reports, network signals or Player Intelligence contributions start. What is sent is in [Privacy](docs/PRIVACY.md); `/cg cloud status` and `/cg player status` show what is on.
 
 ### Packaging
 
@@ -29,7 +30,7 @@
 - `/cg explain <player|IP|code>` and `/cg doctor` start with the verdict. `/cg doctor` lists each problem with its next step, then the setup in five lines; `/cg doctor full` and `/cg explain <target> full` show every raw value for support. `/cg info` is now `/cg explain`.
 - `/cg help` shows only the commands you may use, in groups. Unknown subcommands suggest the closest one ("Did you mean /cg doctor?"); tab completion covers arguments.
 - `/cg providers` and `/cg stats` are tables: each source with its state and today's use; refusals of the last day by reason.
-- Rules are removed by target (`/cg deny remove 192.0.2.1`); the reply to `add` names the undo command. Dates are shown as dates, not milliseconds.
+- Rules are removed by target (`/cg deny remove 192.0.2.1`); the reply to `add` names the undo command. The reason is optional (`/cg allow add 192.0.2.1 vpn 7d`); without one the rule says "no reason given". Dates are shown as dates, not milliseconds.
 - Changed: `/cg clear` without a target no longer empties the whole cache; use `/cg clear all`.
 - A source that stops answering is reported once, and once when it is back; a used-up daily API budget once a day. The library download line is gone.
 - Discord webhooks use plain words ("Login refused", "Found it / clean / no answer").

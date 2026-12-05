@@ -49,7 +49,7 @@ public final class StartupConsole implements CloudConsole, com.github.gerolndnr.
     private ScheduledExecutorService timer;
     private ScheduledFuture<?> waiting;
     private boolean ready, printed, closed;
-    private boolean cloudOn, privacyDue, errorReports, linked;
+    private boolean cloudOn, linked;
     private String offReason, host = "api.connectionguard.net", linkedName;
     private String link;
     private final List<ConsoleLine> held = new ArrayList<>();
@@ -111,7 +111,7 @@ public final class StartupConsole implements CloudConsole, com.github.gerolndnr.
     // ---- Cloud facts ----------------------------------------------------------------------------------------------
 
     @Override public void off(String reason) { emit(cloudOff(reason)); }
-    @Override public void on(String host, boolean privacyNotice, boolean errorReports) { emit(cloudOn(host, privacyNotice, errorReports)); }
+    @Override public void on(String host) { emit(cloudOn(host)); }
     @Override public void link(String url) { emit(cloudLink(url)); }
     @Override public void linked(String networkName, boolean justLinked) { emit(cloudLinked(networkName, justLinked)); }
 
@@ -121,13 +121,10 @@ public final class StartupConsole implements CloudConsole, com.github.gerolndnr.
         return settleFirstStart();
     }
 
-    private synchronized List<ConsoleLine> cloudOn(String endpointHost, boolean privacyNotice, boolean reports) {
+    private synchronized List<ConsoleLine> cloudOn(String endpointHost) {
         if (closed) return NONE;
-        cloudOn = true; offReason = null; host = endpointHost; errorReports = reports;
-        if (!privacyNotice) return NONE;
-        // A new installation's block carries the disclosure; otherwise it stands on its own, once.
-        if (facts.firstStart && !printed) { privacyDue = true; return NONE; }
-        return hold(privacy(true));
+        cloudOn = true; offReason = null; host = endpointHost;
+        return NONE;
     }
 
     private synchronized List<ConsoleLine> cloudLink(String url) {
@@ -282,12 +279,6 @@ public final class StartupConsole implements CloudConsole, com.github.gerolndnr.
             table.row("startup.label-dashboard", messages.text("startup.dashboard-waiting", host), Style.MUTED);
             table.more(messages.getString("startup.dashboard-waiting-command"), Style.MUTED);
         }
-        if (privacyDue && offReason == null) {
-            List<ConsoleLine> privacy = privacy(false);
-            table.row("startup.label-privacy", privacy.get(0).plain(), Style.MUTED);
-            for (ConsoleLine more : privacy.subList(1, privacy.size())) table.more(more.plain(), Style.MUTED);
-            privacyDue = false;
-        }
         com.github.gerolndnr.connectionguard.core.update.Updates.Offer offer = offer();
         if (offer != null && !offer.withdrawn)
             table.row("startup.label-update", messages.text(offer.urgent() ? "startup.update-security" : "startup.update-available", offer.version),
@@ -324,16 +315,6 @@ public final class StartupConsole implements CloudConsole, com.github.gerolndnr.
         int at = template.indexOf("{0}");
         if (at < 0) return line().add(template + " " + url, Style.MUTED).build();
         return line().add(template.substring(0, at), Style.MUTED).add(url, Style.LINK).add(template.substring(at + 3), Style.MUTED).build();
-    }
-
-    private List<ConsoleLine> privacy(boolean standalone) {
-        List<ConsoleLine> lines = new ArrayList<>();
-        String reports = errorReports ? messages.getString("startup.privacy-errors") : "";
-        String prefix = standalone ? messages.getString("startup.name") + " · " : "";
-        lines.add(line().add(prefix + messages.text("startup.privacy-1", reports), Style.MUTED).build());
-        lines.add(line().add(messages.text("startup.privacy-2", host), Style.MUTED).build());
-        lines.add(line().add(messages.getString("startup.privacy-3"), Style.MUTED).build());
-        return lines;
     }
 
     private String mode() {

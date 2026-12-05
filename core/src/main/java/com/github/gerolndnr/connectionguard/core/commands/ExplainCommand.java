@@ -68,7 +68,7 @@ final class ExplainCommand {
         boolean refused = refusedNow(settings, policy, vpn) != null;
         if (refused && !policy.vpnRule.isDenied() && !policy.geoRule.isDenied()) {
             String scope = policy.vpnFlag || vpn.getStatus() == ProviderVote.Status.UNKNOWN ? "vpn" : "geo";
-            out.hint(messages.text("explain.allow-hint", "/cg allow add " + target.ip + " " + scope + " 7d <reason>"));
+            out.hint(messages.text("explain.allow-hint", "/cg allow add " + target.ip + " " + scope + " 7d"));
         }
         if (then != null || target.display != null && !target.display.equals(target.ip)) out.hint(messages.getString("explain.exemptions-note"));
     }

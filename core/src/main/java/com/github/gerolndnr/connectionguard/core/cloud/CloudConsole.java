@@ -7,8 +7,8 @@ package com.github.gerolndnr.connectionguard.core.cloud;
 public interface CloudConsole {
     /** The Cloud is switched off; reason names the switch (e.g. "cloud.enabled: false"). */
     void off(String reason);
-    /** The Cloud link started. privacyNotice: the one-time disclosure of what is sent is due on this server. */
-    void on(String host, boolean privacyNotice, boolean errorReports);
+    /** The Cloud link started, talking to {@code host}. What it sends is in docs/PRIVACY.md, not in the console. */
+    void on(String host);
     /** This server is not linked; its personal link (with the code, marked src=console) is now available or changed. */
     void link(String url);
     /** This server is linked. justLinked: it was linked while running, as opposed to found linked at start. */

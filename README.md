@@ -59,7 +59,7 @@ Use `/cg` or `/connectionguard` in game, and omit `/` in the console.
 | `/cg explain <player\|IP\|code>` | Why a login is let in or refused, verdict first. A code is the four characters on a kick screen (kept 24 h). Add `full` for every raw value | `connectionguard.command.explain` |
 | `/cg doctor` | What needs your attention, then the setup in five lines. `/cg doctor full` shows every raw value for support | `connectionguard.command.doctor` |
 | `/cg providers` · `/cg stats` | State of each detection source · refusals in the last day | `connectionguard.command.providers` · `connectionguard.command.stats` |
-| `/cg allow\|deny\|exempt add <target> <vpn\|geo\|all> <time> <reason>` | Add a rule; `list` shows them, `remove <target>` removes them | `connectionguard.command.allow` · `.deny` · `.exempt` |
+| `/cg allow\|deny\|exempt add <target> <vpn\|geo\|all> <time> [reason]` | Add a rule; `list` shows them, `remove <target>` removes them | `connectionguard.command.allow` · `.deny` · `.exempt` |
 | `/cg cloud sync` | Request immediate background Cloud sync (from 0.6.0) | `connectionguard.command.cloud` |
 | `/cg player <player\|UUID>` | Player Intelligence report from Intel Cloud (linked servers, informs only) | `connectionguard.command.player` |
 | `/cg reload` | Validate and reload settings/messages; cache connection changes require a restart | `connectionguard.command.reload` |

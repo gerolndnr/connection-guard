@@ -81,7 +81,7 @@ Contributions start only when all of these hold:
 - An owner or admin of the network has accepted the terms that cover Player Intelligence.
 - Contributions are on for the network in the dashboard (default for new links) and here: `cloud.contribute-player-intel: true` (default). `false` keeps everything on this server.
 
-Before it collects anything, the plugin asks Intel Cloud which kinds it takes, with a request that carries no player data. The answer says whether contributions are on for the network and which kinds Intel Cloud takes. It asks again about every hour, so a dashboard switch takes effect without a restart. Kinds Intel Cloud does not take yet are not collected at all. The first time contributions start, the console says what is sent.
+Before it collects anything, the plugin asks Intel Cloud which kinds it takes, with a request that carries no player data. The answer says whether contributions are on for the network and which kinds Intel Cloud takes. It asks again about every hour, so a dashboard switch takes effect without a restart. Kinds Intel Cloud does not take yet are not collected at all.
 
 ### What is contributed
 
