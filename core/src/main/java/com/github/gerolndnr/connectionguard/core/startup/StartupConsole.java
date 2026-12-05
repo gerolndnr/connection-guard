@@ -114,6 +114,7 @@ public final class StartupConsole implements CloudConsole, com.github.gerolndnr.
     @Override public void on(String host) { emit(cloudOn(host)); }
     @Override public void link(String url) { emit(cloudLink(url)); }
     @Override public void linked(String networkName, boolean justLinked) { emit(cloudLinked(networkName, justLinked)); }
+    @Override public synchronized boolean restarting() { return !facts.firstStart && !ready && !closed; }
 
     private synchronized List<ConsoleLine> cloudOff(String reason) {
         if (closed) return NONE;

@@ -51,7 +51,7 @@ public class ConnectionGuardVelocityPlugin {
     private final Path dataDirectory;
     private final Injector injector;
     private Runnable stopMetrics;
-    private boolean librariesReady;
+    private volatile boolean librariesReady;
     // Validated config is ready before listeners, using the plugin's relocated YAML runtime.
     private CGVelocityConfig cgVelocityConfig;
     private static ConnectionGuardVelocityPlugin connectionGuardVelocityPlugin;
@@ -207,9 +207,21 @@ public class ConnectionGuardVelocityPlugin {
             com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(unavailable, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.OTHER);
             logger.warn("bStats initialization failed; connection checks remain active.");
         }
-        // After the proxy's own "Done": the block is the last thing an operator sees.
+        // After the proxy's own "Done": the block is the last thing an operator sees. Velocity binds its listener after
+        // every plugin has initialised and logs "Done" right after (onListenerBound); this task only covers a proxy
+        // that never reports a bound listener. A second ready() prints nothing.
         proxyServer.getScheduler().buildTask(this, com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready)
-                .delay(1, java.util.concurrent.TimeUnit.SECONDS).schedule();
+                .delay(10, java.util.concurrent.TimeUnit.SECONDS).schedule();
+    }
+
+    /** How long after the listener is bound the startup block follows, so that it comes after Velocity's "Done". */
+    static final long READY_AFTER_BIND_MILLIS = 250;
+
+    @Subscribe
+    public void onListenerBound(com.velocitypowered.api.event.proxy.ListenerBoundEvent event) {
+        if (!librariesReady || event.getListenerType() != com.velocitypowered.api.network.ListenerType.MINECRAFT) return;
+        proxyServer.getScheduler().buildTask(this, com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready)
+                .delay(READY_AFTER_BIND_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS).schedule();
     }
 
     /** Optional drivers serialize on their own lock, never on a login/config monitor. */

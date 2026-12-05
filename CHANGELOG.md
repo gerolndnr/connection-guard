@@ -15,6 +15,8 @@
 ### Startup console
 
 - A new installation gets one block once the server is up; every later start gets one status line (`Connection Guard 0.7.0 · Protection active · Enforce · Cloud off`) with changes for this server below it. Notices that arrive late, such as a message-file upgrade, join that block instead of standing alone.
+- The block or status line follows the server's own "Done": on Paper and Spigot on the first tick, on Velocity a quarter second after the proxy's listener is bound (no longer a fixed second after initialisation, which on a slow start could also land before "Done").
+- A new installation registers with Connection Guard Cloud right away, so its block can show the personal dashboard link; so does a Cloud switched on with `/cg cloud enable`. A restart of a server whose registration has not succeeded yet, for example because the Cloud is unreachable from its host, waits 10 to 19 seconds like every other start instead of asking in its first seconds and again 5 to 9 seconds later.
 - The console prints no privacy notices any more: not in the first block, not after the status line, and not when error reports, network signals or Player Intelligence contributions start. What is sent is in [Privacy](docs/PRIVACY.md); `/cg cloud status` and `/cg player status` show what is on.
 
 ### Packaging

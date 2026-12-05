@@ -153,6 +153,17 @@ class StartupConsoleTest {
         assertFalse(all().contains("protected"));
     }
 
+    @Test void onlyALaterStartStillStartingDefersTheFirstCloudRequest() {
+        StartupConsole later = begin(false);
+        assertTrue(later.restarting());
+        StartupConsole.ready();
+        assertFalse(later.restarting());
+        StartupConsole first = begin(true);
+        assertFalse(first.restarting());
+        StartupConsole.shutdown();
+        assertFalse(first.restarting());
+    }
+
     @Test void laterStartsGetOneStatusLineAndTheLinkWhileUnlinked() {
         StartupConsole console = begin(false);
         console.on("api.connectionguard.net");
