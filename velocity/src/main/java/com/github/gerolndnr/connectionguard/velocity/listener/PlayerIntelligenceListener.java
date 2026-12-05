@@ -29,8 +29,8 @@ public final class PlayerIntelligenceListener {
     }
 
     public static void install(ProxyServer proxy) {
-        PlayerIntelligence.setNotifier((text, permission) -> {
-            Component message = com.github.gerolndnr.connectionguard.velocity.VelocityChat.text(com.github.gerolndnr.connectionguard.core.messages.Lines.legacy(text));
+        PlayerIntelligence.setNotifier((line, permission) -> {
+            Component message = com.github.gerolndnr.connectionguard.velocity.VelocityChat.render(line);
             for (Player player : proxy.getAllPlayers()) if (player.hasPermission(permission)) player.sendMessage(message);
         });
     }

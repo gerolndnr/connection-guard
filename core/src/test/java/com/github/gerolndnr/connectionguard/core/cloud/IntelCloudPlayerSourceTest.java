@@ -169,7 +169,7 @@ class IntelCloudPlayerSourceTest {
     @Test void anAdmittedVerifiedLoginIsLookedUpFromTheCloudObserver() throws Exception {
         link();
         List<String> warnings = new CopyOnWriteArrayList<>();
-        PlayerIntelligence.setNotifier((text, permission) -> warnings.add(text));
+        PlayerIntelligence.setNotifier((line, permission) -> warnings.add(line.plain()));
         PlayerIntelligence.configure(new PlayerIntelSettings(k -> null));
         DecisionObservers.publish(new DecisionObservation(Platform.VELOCITY, Phase.LOGIN, Mode.ENFORCE, IdentityTrust.AUTHENTICATED, FLAGGED,
                 "203.0.113.24", Outcome.ALLOW, Reason.CHECKS_COMPLETE, Check.NEGATIVE, Check.KNOWN, System.currentTimeMillis(), 90, false,

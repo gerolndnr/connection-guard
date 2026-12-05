@@ -177,7 +177,8 @@ class UpdatesTest {
         Updates.current().check(false, null);
         UUID staff = UUID.randomUUID();
         Optional<Updates.StaffNotice> notice = Updates.takeStaffNotice(staff);
-        assertEquals("This server: Connection Guard 0.6.3 is available, 0.6.2 is installed.", notice.get().text);
+        assertEquals("This server: update 0.6.3 is available.", notice.get().text);
+        assertEquals("Connection Guard 0.6.3, installed: 0.6.2", notice.get().hover);
         assertFalse(Updates.takeStaffNotice(staff).isPresent());
         UpdateState state = new UpdateState(data.resolve("updates"));
         assertTrue(state.reserveStaff(staff, "0.6.3", true, 1) && !state.reserveStaff(staff, "0.6.3", true, 1) && state.reserveStaff(staff, "0.6.3", true, 2));

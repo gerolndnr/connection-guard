@@ -21,26 +21,35 @@ public final class SpigotChat {
         catch (NoSuchMethodException | LinkageError absent) { return false; }
     }
 
+    /** A chat line: the shield in aqua, buttons as their label in aqua between dark grey brackets. */
     public static TextComponent render(ChatLine line) {
         TextComponent out = new TextComponent("");
-        for (ChatLine.Part part : line.parts) {
+        for (int i = 0; i < line.parts.size(); i++) {
+            ChatLine.Part part = line.parts.get(i);
+            String gap = line.gapBefore(i);
+            if (!gap.isEmpty()) out.addExtra(new TextComponent(gap));
+            TextComponent next;
             if (part.kind == ChatLine.Kind.PREFIX) {
-                TextComponent prefix = new TextComponent(part.text);
-                prefix.setColor(ChatColor.AQUA);
-                out.addExtra(prefix);
+                next = new TextComponent(part.text);
+                next.setColor(ChatColor.AQUA);
             } else if (part.kind == ChatLine.Kind.BUTTON) {
-                out.addExtra(new TextComponent("  "));
-                TextComponent button = new TextComponent("[ " + part.text + " ]");
-                button.setColor(ChatColor.AQUA); button.setBold(true);
-                button.setClickEvent(new ClickEvent(part.suggest ? ClickEvent.Action.SUGGEST_COMMAND : ClickEvent.Action.RUN_COMMAND, COMMAND + part.command));
-                if (part.hover != null) button.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new BaseComponent[]{new TextComponent(part.hover)}));
-                out.addExtra(button);
-            } else {
-                TextComponent text = new TextComponent(TextComponent.fromLegacyText(part.text));
-                if (part.hover != null) text.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new BaseComponent[]{new TextComponent(part.hover)}));
-                out.addExtra(text);
-            }
+                next = new TextComponent("");
+                next.addExtra(coloured(ChatLine.OPEN, ChatColor.DARK_GRAY));
+                next.addExtra(coloured(part.text, ChatColor.AQUA));
+                next.addExtra(coloured(ChatLine.CLOSE, ChatColor.DARK_GRAY));
+            } else next = new TextComponent(TextComponent.fromLegacyText(part.text));
+            if (part.url != null) next.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, part.url));
+            else if (part.command != null)
+                next.setClickEvent(new ClickEvent(part.suggest ? ClickEvent.Action.SUGGEST_COMMAND : ClickEvent.Action.RUN_COMMAND, COMMAND + part.command));
+            if (part.hover != null) next.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new BaseComponent[]{new TextComponent(part.hover)}));
+            out.addExtra(next);
         }
+        return out;
+    }
+
+    private static TextComponent coloured(String text, ChatColor colour) {
+        TextComponent out = new TextComponent(text);
+        out.setColor(colour);
         return out;
     }
 }

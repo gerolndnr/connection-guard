@@ -66,7 +66,7 @@ Use `/cg` or `/connectionguard` in game, and omit `/` in the console.
 | `/cg clear <player\|IP>` | Forget the cached answers for one address | `connectionguard.command.clear` |
 | `/cg clear all` | Forget every cached answer, temporarily increasing provider requests | `connectionguard.command.clear` |
 
-`explain` and `clear` also accept an online player name or UUID; `/cg info` is the older name of `/cg explain`. Staff with `connectionguard.notify.vpn` or `connectionguard.notify.geo` get one line per refusal with **Why?** and **Allow** buttons; repeats of the same player within two minutes are folded into one line. `connectionguard.notify.player-intel` covers Player Intelligence. [Troubleshoot flagged players and exemptions](docs/TROUBLESHOOTING.md).
+`explain` and `clear` also accept an online player name or UUID; `/cg info` is the older name of `/cg explain`. Staff with `connectionguard.notify.vpn` or `connectionguard.notify.geo` get one line per refusal: a click on it shows why, **Allow** adds an allow rule; repeats of the same player within two minutes are folded into one line. `connectionguard.notify.player-intel` covers Player Intelligence. [Troubleshoot flagged players and exemptions](docs/TROUBLESHOOTING.md).
 
 ## Reliability and compatibility
 

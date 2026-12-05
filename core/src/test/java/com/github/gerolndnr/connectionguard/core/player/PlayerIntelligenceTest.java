@@ -50,8 +50,17 @@ class PlayerIntelligenceTest {
     @BeforeEach void on() {
         PlayerIntelligence.batchDelayMillis = 50;
         source = new FakeSource();
-        PlayerIntelligence.setNotifier((text, permission) -> { assertEquals(PlayerIntelligence.NOTIFY_PERMISSION, permission); notified.add(text); });
+        PlayerIntelligence.setNotifier((line, permission) -> { assertEquals(PlayerIntelligence.NOTIFY_PERMISSION, permission); notified.add(described(line)); });
         PlayerIntelligence.configure(settings(), source);
+    }
+    /** What staff can see and click: the text, each hover and each command. */
+    static String described(com.github.gerolndnr.connectionguard.core.notice.ChatLine line) {
+        StringBuilder out = new StringBuilder(line.plain());
+        for (com.github.gerolndnr.connectionguard.core.notice.ChatLine.Part part : line.parts) {
+            if (part.hover != null) out.append(" | ").append(part.hover);
+            if (part.command != null) out.append(" | /").append(part.command);
+        }
+        return out.toString();
     }
     @AfterEach void off() { PlayerIntelligence.shutdown(); PlayerIntelligence.setNotifier(null); PlayerIntelligence.batchDelayMillis = 250; }
 
@@ -178,6 +187,27 @@ class PlayerIntelligenceTest {
         assertEquals(1, notified.size());
         assertNull(source.calls.poll());
         assertTrue(PlayerIntelligence.describe().contains("warnings=1"), PlayerIntelligence.describe());
+    }
+
+    @Test void theStaffLineFitsTheChatShowsWhatFitsAndHasTheRestInTheHover() {
+        UUID uuid = UUID.fromString("4f3c2b1a-0000-4000-8000-000000000001");
+        List<PlayerFlag> flags = Arrays.asList(
+                new PlayerFlag("ban_in_force", PlayerFlag.Severity.WARNING, "punishments", "Banned for cheating on 1 other network, ban still in force"),
+                new PlayerFlag("alts", PlayerFlag.Severity.NOTICE, "alts", "3 other accounts joined from the same home address in the last 30 days"),
+                new PlayerFlag("short", PlayerFlag.Severity.NOTICE, "x", "New account"));
+        for (String language : Arrays.asList("en", "de", "es")) {
+            com.github.gerolndnr.connectionguard.core.messages.MessageCatalog messages = com.github.gerolndnr.connectionguard.core.messages.MessageCatalog.defaults(language);
+            com.github.gerolndnr.connectionguard.core.notice.ChatLine line = PlayerIntelligence.line(messages, "xXDarkKnight09Xx", uuid, flags);
+            assertTrue(line.width() <= com.github.gerolndnr.connectionguard.core.messages.ChatWidth.CHAT, language + ": " + line.width() + " " + line.plain());
+            assertTrue(line.plain().contains("(+2)"), line.plain());
+            assertEquals("⛨ ", line.parts.get(0).text);
+            for (PlayerFlag flag : flags) assertTrue(line.parts.get(1).hover.contains(flag.text), line.parts.get(1).hover);
+            assertEquals("cg player xXDarkKnight09Xx", line.parts.get(1).command);
+            assertEquals("cg player xXDarkKnight09Xx", line.parts.get(2).command);
+            assertEquals(com.github.gerolndnr.connectionguard.core.notice.ChatLine.Kind.BUTTON, line.parts.get(2).kind);
+            com.github.gerolndnr.connectionguard.core.notice.ChatLine one = PlayerIntelligence.line(messages, "Steve", uuid, Collections.singletonList(flags.get(2)));
+            assertFalse(one.plain().contains("…") || one.plain().contains("(+"), one.plain());
+        }
     }
 
     @Test void noticeSeverityAlsoAnnouncesNotices() throws Exception {

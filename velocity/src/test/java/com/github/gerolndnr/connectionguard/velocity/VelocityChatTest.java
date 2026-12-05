@@ -1,8 +1,11 @@
 package com.github.gerolndnr.connectionguard.velocity;
 
 import com.github.gerolndnr.connectionguard.core.messages.Lines;
+import com.github.gerolndnr.connectionguard.core.notice.ChatLine;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,26 @@ class VelocityChatTest {
             char expected = "0123456789abcdef".charAt(CODES.indexOf(NamedTextColor.nearestTo(TextColor.color(rgb))));
             assertEquals("§" + expected + "a", downsampled, Integer.toHexString(rgb));
         }
+    }
+
+    @Test void linesStartWithTheShieldAndDrawButtonsInGreyBrackets() {
+        ChatLine line = ChatLine.builder().mark().text("§fSteve §7refused", "IP 192.0.2.7", "cg explain AB2C")
+                .suggest("Allow", "Lets this address in", "cg allow add 192.0.2.7 vpn 7d ").open("Link", "Opens it", "https://example.org/a").build();
+        Component rendered = VelocityChat.render(line);
+        assertEquals("⛨ Steve refused  [Allow] [Link]", PlainTextComponentSerializer.plainText().serialize(rendered));
+        assertEquals(NamedTextColor.AQUA, colourOf(rendered, "⛨ "));
+        assertEquals(NamedTextColor.DARK_GRAY, colourOf(rendered, "["));
+        assertEquals(NamedTextColor.AQUA, colourOf(rendered, "Allow"));
+        List<ClickEvent> clicks = new java.util.ArrayList<>();
+        collect(rendered, clicks);
+        assertTrue(clicks.contains(ClickEvent.runCommand("/cg explain AB2C")), clicks.toString());
+        assertTrue(clicks.contains(ClickEvent.suggestCommand("/cg allow add 192.0.2.7 vpn 7d ")), clicks.toString());
+        assertTrue(clicks.contains(ClickEvent.openUrl("https://example.org/a")), clicks.toString());
+    }
+
+    private static void collect(Component root, List<ClickEvent> clicks) {
+        if (root.clickEvent() != null) clicks.add(root.clickEvent());
+        for (Component child : root.children()) collect(child, clicks);
     }
 
     private static TextColor colourOf(Component root, String content) {

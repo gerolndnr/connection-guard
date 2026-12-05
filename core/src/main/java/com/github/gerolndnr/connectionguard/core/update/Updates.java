@@ -1,5 +1,9 @@
 package com.github.gerolndnr.connectionguard.core.update;
 
+import com.github.gerolndnr.connectionguard.core.notice.ChatLine;
+import com.github.gerolndnr.connectionguard.core.messages.Lines;
+import com.github.gerolndnr.connectionguard.core.messages.MessageCatalog;
+import com.github.gerolndnr.connectionguard.core.messages.ChatWidth;
 import com.github.gerolndnr.connectionguard.core.ConnectionGuard;
 import com.github.gerolndnr.connectionguard.core.cloud.CloudSync;
 import okhttp3.HttpUrl;
@@ -76,12 +80,31 @@ public final class Updates {
 
     /** A staff notice after join, already in the operator's language; buttons run /cg update and /cg update install. */
     public static final class StaffNotice {
-        public final String version, text, notes, notesHover, install, installHover;
+        public final String version, text, hover, notes, notesHover, install, installHover;
         public final boolean urgent;
-        StaffNotice(String version, String text, boolean urgent) {
-            this.version = version; this.text = text; this.urgent = urgent;
-            this.notes = Updates.text("update.staff-notes"); this.notesHover = Updates.text("update.staff-hover-notes");
-            this.install = Updates.text("update.staff-install"); this.installHover = Updates.text("update.staff-hover-install");
+        StaffNotice(MessageCatalog messages, String version, String text, String hover, boolean urgent) {
+            this.version = version; this.text = text; this.hover = hover; this.urgent = urgent;
+            this.notes = messages.text("update.staff-notes"); this.notesHover = messages.text("update.staff-hover-notes");
+            this.install = messages.text("update.staff-install"); this.installHover = messages.text("update.staff-hover-install");
+        }
+
+        /**
+         * The notice in the chat: the shield and the text, then What is new and, with {@code install}, Prepare update.
+         * The buttons stay on the text's line when it fits the chat, otherwise they get the line below.
+         */
+        public List<ChatLine> lines(boolean install) {
+            String colour = urgent ? Lines.ATTENTION : Lines.TEXT;
+            String shown = colour + ChatWidth.fit(Lines.clean(text), ChatWidth.CHAT - ChatWidth.width(ChatLine.MARK));
+            String detail = shown.endsWith(ChatWidth.ELLIPSIS) ? Lines.clean(text) + "\n" + hover : hover;
+            ChatLine.Builder one = ChatLine.builder().mark().text(shown, detail);
+            if (buttons(ChatLine.builder().mark().text(shown, detail), install).width() <= ChatWidth.CHAT)
+                return Collections.singletonList(buttons(one, install).build());
+            return Arrays.asList(one.build(), buttons(ChatLine.builder().indent(), install).build());
+        }
+
+        private ChatLine.Builder buttons(ChatLine.Builder line, boolean install) {
+            line.run(notes, notesHover, "cg update");
+            return install ? line.run(this.install, installHover, "cg update install") : line;
         }
     }
 
@@ -306,7 +329,7 @@ public final class Updates {
 
     /** A problem as a clause inside a reply: no trailing period, no colour codes. */
     static String sentence(String problem) {
-        String clean = com.github.gerolndnr.connectionguard.core.messages.Lines.clean(problem).trim();
+        String clean = Lines.clean(problem).trim();
         while (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1).trim();
         return clean;
     }
@@ -565,7 +588,8 @@ public final class Updates {
         updates.executor.execute(updates::save);
         String where = text(updates.platform.role == Role.PROXY ? "update.staff-where-proxy" : "update.staff-where-server");
         String key = offer.withdrawn ? "update.staff-withdrawn" : offer.urgent() ? "update.staff-urgent" : "update.staff-available";
-        return Optional.of(new StaffNotice(offer.version, text(key, offer.version, where, updates.platform.running), offer.urgent()));
+        return Optional.of(new StaffNotice(ConnectionGuard.getMessages(), offer.version, text(key, offer.version, where, updates.platform.running),
+                text("update.staff-hover", offer.version, updates.platform.running), offer.urgent()));
     }
 
     public static Role role() { Updates updates = current; return updates == null ? Role.SERVER : updates.platform.role; }
