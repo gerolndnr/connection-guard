@@ -630,7 +630,13 @@ public class ConnectionGuard {
             bounded.completeExceptionally(new LookupException(admission)); return bounded;
         }
         CompletableFuture<T> outcome = new CompletableFuture<>();
-        ScheduledFuture<?> timeout = runtime.schedule(() -> outcome.completeExceptionally(new LookupException(FailureReason.TIMEOUT)), Math.max(0, remaining));
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<T>> request = new java.util.concurrent.atomic.AtomicReference<>();
+        ScheduledFuture<?> timeout = runtime.schedule(() -> {
+            // The login no longer waits for this answer. A request still queued behind busy lookup workers is dropped
+            // instead of being sent late: under a join wave such stale requests held workers and quota that the next
+            // logins needed. A request already on the wire runs to its own HTTP timeout.
+            if (outcome.completeExceptionally(new LookupException(FailureReason.TIMEOUT))) cancel(request.get());
+        }, Math.max(0, remaining));
         outcome.whenComplete((answer, error) -> {
             timeout.cancel(false);
             state.record(error == null ? FailureReason.NONE : LookupException.reason(error), error, runtime.getSettings());
@@ -641,19 +647,26 @@ public class ConnectionGuard {
         try {
             runtime.submit(() -> {
                 if (outcome.isDone()) throw new LookupException(FailureReason.CANCELLED);
-                attempted.run(); return supplier.get();
+                attempted.run();
+                CompletableFuture<T> started = supplier.get();
+                request.set(started);
+                if (outcome.isDone()) cancel(started); // the deadline passed while the provider was starting
+                return started;
             }).thenCompose(future -> future).whenComplete((answer, error) -> {
                 if (error == null && answer instanceof Optional && !((Optional<?>) answer).isPresent()) outcome.completeExceptionally(new LookupException(FailureReason.INVALID_RESPONSE));
                 else if (error == null) outcome.complete(answer);
                 else {
                     Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null ? error.getCause() : error;
-                    if (!(cause instanceof LookupException)) com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(cause, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.LOOKUP);
+                    if (!(cause instanceof LookupException) && !(cause instanceof java.util.concurrent.CancellationException && outcome.isDone()))
+                        com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(cause, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.LOOKUP);
                     outcome.completeExceptionally(error);
                 }
             });
         } catch (RuntimeException error) { outcome.completeExceptionally(error); }
         return bounded;
     }
+    /** Drops a provider request that has not started yet; one that is running is left to its own timeout. */
+    private static void cancel(CompletableFuture<?> request) { if (request != null) request.cancel(false); }
     /** One line when a source stops answering; its later failures stay quiet until it is back. */
     private static void alertProvider(String name, ProviderHealth state, FailureReason reason) {
         if (logger == null || !state.claimOutage(System.currentTimeMillis())) return;

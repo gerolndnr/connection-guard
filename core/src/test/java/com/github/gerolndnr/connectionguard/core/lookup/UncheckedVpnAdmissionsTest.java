@@ -53,6 +53,28 @@ class UncheckedVpnAdmissionsTest {
             assertThrows(UnsupportedOperationException.class, () -> tracker.snapshot().reasons.clear());
         } finally { tracker.close(); }
     }
+    @Test void theWarningNamesWhyEachSourceStayedInconclusive() {
+        AtomicLong time = new AtomicLong(0); List<String> lines = new ArrayList<>();
+        UncheckedVpnAdmissions tracker = new UncheckedVpnAdmissions(time::get); tracker.start(lines::add);
+        try {
+            VpnResult result = new VpnResult("192.0.2.41", false);
+            result.setUnknown(FailureReason.BUDGET_EXHAUSTED);
+            result.setVotes(Arrays.asList(
+                    new ProviderVote("zowi", ProviderVote.Status.UNKNOWN, FailureReason.BUDGET_EXHAUSTED, 0),
+                    new ProviderVote("blackbox", ProviderVote.Status.UNKNOWN, FailureReason.BUDGET_EXHAUSTED, 0),
+                    new ProviderVote("ipquery", ProviderVote.Status.UNKNOWN, FailureReason.TIMEOUT, 0)));
+            assertEquals(Arrays.asList("zowi.budget_exhausted", "blackbox.budget_exhausted", "ipquery.timeout"), UncheckedVpnAdmissions.causes(result, false));
+            assertTrue(UncheckedVpnAdmissions.causes(result, true).isEmpty());
+            for (int i = 0; i < 3; i++) tracker.allowed(UncheckedVpnAdmissions.unresolved(result, false),
+                    UncheckedVpnAdmissions.signals(result, false), UncheckedVpnAdmissions.causes(result, false), "ipv4");
+            time.addAndGet(UncheckedVpnAdmissions.SUMMARY_MILLIS); tracker.summarize();
+            assertTrue(lines.get(0).contains("reasons={BUDGET_EXHAUSTED=3}; sources={blackbox.budget_exhausted=3, ipquery.timeout=3, zowi.budget_exhausted=3}"), lines.get(0));
+            // The status keys sent to the cloud stay as they were.
+            assertEquals(3L, tracker.snapshot().signals.get("ipquery.failed"));
+            tracker.allowed(FailureReason.CIRCUIT_OPEN); time.addAndGet(UncheckedVpnAdmissions.SUMMARY_MILLIS); tracker.summarize();
+            assertFalse(lines.get(1).contains("sources="), lines.get(1));
+        } finally { tracker.close(); }
+    }
     @Test void shutdownReportsFinalPartialWindowExactlyOnce() {
         AtomicLong time = new AtomicLong(0); List<String> lines = new ArrayList<>();
         UncheckedVpnAdmissions tracker = new UncheckedVpnAdmissions(time::get); tracker.start(lines::add);

@@ -35,7 +35,7 @@ public final class DecisionCapture implements AutoCloseable {
     private final List<Rule> rules = new ArrayList<>();
     private Reason denied;
     private FailureReason uncheckedVpnReason;
-    private List<String> uncheckedVpnSignals = Collections.emptyList();
+    private List<String> uncheckedVpnSignals = Collections.emptyList(), uncheckedVpnCauses = Collections.emptyList();
     private long observedAt = System.currentTimeMillis();
     private boolean processingError, finished, overload, unresolved, admissionUnresolved, invalidObservation, identityUnavailable;
     // For the kick screen, staff notice and console line; kept whether or not observers are selected.
@@ -107,6 +107,7 @@ public final class DecisionCapture implements AutoCloseable {
         lastVpn = vpn; lastGeo = geo;
         uncheckedVpnReason = UncheckedVpnAdmissions.unresolved(vpn, vpnExempt);
         uncheckedVpnSignals = UncheckedVpnAdmissions.signals(vpn, vpnExempt);
+        uncheckedVpnCauses = UncheckedVpnAdmissions.causes(vpn, vpnExempt);
         record(() -> {
             observedAt = asOf;
             sources.clear();
@@ -189,7 +190,7 @@ public final class DecisionCapture implements AutoCloseable {
         if (finished) return;
         finished = true;
         com.github.gerolndnr.connectionguard.core.notice.LoginTally.checked();
-        if (denied == null && !processingError) ConnectionGuard.uncheckedVpnAdmissions().allowed(uncheckedVpnReason, uncheckedVpnSignals, UncheckedVpnAdmissions.family(ip));
+        if (denied == null && !processingError) ConnectionGuard.uncheckedVpnAdmissions().allowed(uncheckedVpnReason, uncheckedVpnSignals, uncheckedVpnCauses, UncheckedVpnAdmissions.family(ip));
         policyLease.close();
         if (!captureEnabled || invalidObservation) return;
         final long duration=Math.max(0,(System.nanoTime()-started)/1000000);

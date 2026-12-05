@@ -134,6 +134,32 @@ class LookupControlTest {
             first.get(2, TimeUnit.SECONDS); second.get(2, TimeUnit.SECONDS);
         }
     }
+    @Test void aRequestStillQueuedWhenItsLoginGaveUpIsNotSent() throws Exception {
+        ConnectionGuard.configureLookup(new LookupSettings(150, 100, 1, 4, 8, 3, 100));
+        CountDownLatch blocking = new CountDownLatch(1), release = new CountDownLatch(1);
+        AtomicInteger sent = new AtomicInteger();
+        // The only worker is taken by other work right after the provider queued its request.
+        provider(ip -> {
+            ConnectionGuard.getLookupRuntime().submit(() -> {
+                blocking.countDown();
+                try { release.await(2, TimeUnit.SECONDS); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                return null;
+            });
+            return ConnectionGuard.getLookupRuntime().submit(() -> { sent.incrementAndGet(); return Optional.of(new VpnResult(ip, false)); });
+        });
+        try {
+            VpnResult result = ConnectionGuard.getVpnResult("192.0.2.1").get(1, TimeUnit.SECONDS);
+            assertTrue(blocking.await(1, TimeUnit.SECONDS));
+            assertEquals(ProviderVote.Status.UNKNOWN, result.getStatus());
+            assertEquals(FailureReason.TIMEOUT, result.getVotes().get(0).getReason());
+            // The login's own result can settle a moment before the provider call's deadline; wait for that one.
+            long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (System.nanoTime() < limit && ConnectionGuard.providerHealth().values().stream().noneMatch(state -> state.describe().contains("last=TIMEOUT")))
+                Thread.sleep(2);
+        } finally { release.countDown(); }
+        awaitIdle();
+        assertEquals(0, sent.get(), "A login that gave up must not leave a late request behind.");
+    }
     @Test void workerPoolAndQueueRejectExcessWorkWithoutGrowing() throws Exception {
         try (LookupRuntime runtime = new LookupRuntime(new LookupSettings(1000, 100, 1, 1, 2, 3, 100))) {
             CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);

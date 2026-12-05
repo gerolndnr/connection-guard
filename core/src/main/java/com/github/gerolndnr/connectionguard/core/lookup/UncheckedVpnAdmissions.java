@@ -26,6 +26,8 @@ public final class UncheckedVpnAdmissions implements AutoCloseable {
     private final Map<FailureReason, Long> totals = new EnumMap<>(FailureReason.class);
     private final Map<FailureReason, Long> pending = new EnumMap<>(FailureReason.class);
     private final Map<String, Long> signals = new TreeMap<>(), families = new TreeMap<>();
+    /** Why each source stayed inconclusive in the current window ("ipquery.timeout"); only for the console warning. */
+    private final Map<String, Long> pendingCauses = new TreeMap<>();
     private long total, pendingCount, since;
     private ScheduledExecutorService timer;
     private Consumer<String> warning;
@@ -35,12 +37,15 @@ public final class UncheckedVpnAdmissions implements AutoCloseable {
 
     /** Called once at completion of a real native login, never for explain/cache/provider queries. */
     public void allowed(FailureReason reason) { allowed(reason, Collections.emptyList(), null); }
-    public synchronized void allowed(FailureReason reason, Collection<String> hints, String family) {
+    public void allowed(FailureReason reason, Collection<String> hints, String family) { allowed(reason, hints, Collections.emptyList(), family); }
+    public synchronized void allowed(FailureReason reason, Collection<String> hints, Collection<String> causes, String family) {
         if (reason == null || reason == FailureReason.NONE) return;
         total++; pendingCount++;
         totals.merge(reason, 1L, Long::sum); pending.merge(reason, 1L, Long::sum);
         for (String hint : hints)
             signals.merge(signals.containsKey(hint) || signals.size() < MAX_SIGNALS - 1 ? hint : "other", 1L, Long::sum);
+        for (String cause : causes)
+            pendingCauses.merge(pendingCauses.containsKey(cause) || pendingCauses.size() < MAX_SIGNALS - 1 ? cause : "other", 1L, Long::sum);
         if (family != null) families.merge(family, 1L, Long::sum);
     }
 
@@ -50,15 +55,33 @@ public final class UncheckedVpnAdmissions implements AutoCloseable {
         if (exempt || vpn == null || vpn.getStatus() != ProviderVote.Status.UNKNOWN) return keys;
         for (ProviderVote vote : vpn.getVotes()) {
             if (!vote.isVoting() || vote.getStatus() != ProviderVote.Status.UNKNOWN || vote.getReason() == FailureReason.NONE) continue;
-            String source = vote.getProvider() == null ? "" : vote.getProvider().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_");
-            if (source.isEmpty()) source = "unnamed";
-            if (source.length() > 48) source = source.substring(0, 48);
             String kind = vote.getReason() != FailureReason.NO_EVIDENCE ? "failed"
                     : vote.getDetails() != null && Boolean.TRUE.equals(vote.getDetails().get(DetectionDetails.Type.HOSTING)) ? "hosting" : "no_evidence";
-            String key = source + "." + kind;
+            String key = source(vote) + "." + kind;
             if (!keys.contains(key)) keys.add(key);
         }
         return keys;
+    }
+
+    /**
+     * The reason of every inconclusive voting source, one key per source ("zowi.budget_exhausted", "ipquery.timeout"):
+     * the first reason alone hides which source left a login unchecked. Only the console warning shows them.
+     */
+    public static List<String> causes(VpnResult vpn, boolean exempt) {
+        List<String> keys = new ArrayList<>();
+        if (exempt || vpn == null || vpn.getStatus() != ProviderVote.Status.UNKNOWN) return keys;
+        for (ProviderVote vote : vpn.getVotes()) {
+            if (!vote.isVoting() || vote.getStatus() != ProviderVote.Status.UNKNOWN || vote.getReason() == FailureReason.NONE) continue;
+            String key = source(vote) + "." + vote.getReason().name().toLowerCase(Locale.ROOT);
+            if (!keys.contains(key)) keys.add(key);
+        }
+        return keys;
+    }
+
+    private static String source(ProviderVote vote) {
+        String source = vote.getProvider() == null ? "" : vote.getProvider().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_");
+        if (source.isEmpty()) source = "unnamed";
+        return source.length() > 48 ? source.substring(0, 48) : source;
     }
 
     public static String family(String address) {
@@ -96,10 +119,11 @@ public final class UncheckedVpnAdmissions implements AutoCloseable {
             long seconds = Math.max(0, clock.getAsLong() - since) / 1000;
             line = pendingCount == 0 ? null : "Connection Guard protection degraded: " + pendingCount
                     + " logins admitted without a conclusive VPN check in the last " + seconds
-                    + " seconds; reasons=" + pending + "; total=" + total + ". Check /cg doctor and /cg cloud status.";
+                    + " seconds; reasons=" + pending + (pendingCauses.isEmpty() ? "" : "; sources=" + pendingCauses)
+                    + "; total=" + total + ". Check /cg doctor and /cg cloud status.";
             output = warning;
             if (output == null) return;
-            pending.clear(); pendingCount = 0; since = clock.getAsLong();
+            pending.clear(); pendingCauses.clear(); pendingCount = 0; since = clock.getAsLong();
         }
         if (line != null) {
             try { output.accept(line); }
