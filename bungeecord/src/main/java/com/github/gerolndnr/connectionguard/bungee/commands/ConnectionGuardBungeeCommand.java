@@ -6,7 +6,6 @@ import com.github.gerolndnr.connectionguard.core.commands.OperationsCommands;
 import com.github.gerolndnr.connectionguard.core.identity.Exemptions;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.ProxyServer;
-import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Command;
 import net.md_5.bungee.api.plugin.TabExecutor;
@@ -46,7 +45,8 @@ public class ConnectionGuardBungeeCommand extends Command implements TabExecutor
     @Override
     public void execute(CommandSender sender, String[] args) {
         try {
-            OperationsCommands.handle(args, sender::hasPermission, text -> sender.sendMessage(TextComponent.fromLegacyText(text)),
+            int version = sender instanceof ProxiedPlayer ? ((ProxiedPlayer) sender).getPendingConnection().getVersion() : 0;
+            OperationsCommands.handle(args, sender::hasPermission, text -> sender.sendMessage(com.github.gerolndnr.connectionguard.bungee.BungeeChat.legacy(text, version)),
                     !(sender instanceof ProxiedPlayer));
         }
         catch (RuntimeException | LinkageError failure) { com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.record(failure, com.github.gerolndnr.connectionguard.core.cloud.PluginErrorReports.Context.COMMAND); throw failure; }

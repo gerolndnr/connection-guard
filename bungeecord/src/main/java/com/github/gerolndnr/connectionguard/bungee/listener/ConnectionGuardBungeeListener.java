@@ -57,7 +57,7 @@ public class ConnectionGuardBungeeListener implements Listener {
             decision.manual(vpnAccess, geoAccess);
             if (!decision.observe() && ((vpnAccess.isPresent() && vpnAccess.get().getEffect() == AccessRule.Effect.DENY)
                     || (geoAccess.isPresent() && geoAccess.get().getEffect() == AccessRule.Effect.DENY))) {
-                loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(DecisionObservation.Reason.ACCESS_RULE)))); loginEvent.setCancelled(true);
+                loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(DecisionObservation.Reason.ACCESS_RULE), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true);
                 decision.close();
                 loginEvent.completeIntent(ConnectionGuardBungeePlugin.getInstance()); return;
             }
@@ -71,7 +71,7 @@ public class ConnectionGuardBungeeListener implements Listener {
                     vpnPermission, geoPermission, new com.github.gerolndnr.connectionguard.api.v1.AdmissionRequest(clientIp, identity.isVerified() ? uuid : null, identity.observationTrust(), DecisionObservation.Platform.BUNGEE, decision.startedNanos() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(decision.settings().lookup.deadlineMillis))).thenAccept(checks -> {
                 if (identity.requiresCurrentProof() && !identity.isCurrent()) {
                     decision.identityUnavailable();
-                    if (!decision.observe()) { loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(DecisionObservation.Reason.IDENTITY_UNAVAILABLE)))); loginEvent.setCancelled(true); }
+                    if (!decision.observe()) { loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(DecisionObservation.Reason.IDENTITY_UNAVAILABLE), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true); }
                     return;
                 }
 
@@ -79,13 +79,13 @@ public class ConnectionGuardBungeeListener implements Listener {
                 decision.admission(external.observations);
                 if (external.isDenied()) decision.flag(DecisionObservation.Flag.EXTERNAL_POLICY);
                 if (external.shouldRefuse(decision.observe())) {
-                    loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(external.refusalReason())))); loginEvent.setCancelled(true); return;
+                    loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(external.refusalReason()), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true); return;
                 }
                 if (checks.isCancelled()) { decision.error(); return; }
             if (!checks.isAdmitted()) {
                     decision.overload(checks.vpnExempt());
                     if (checks.shouldDenyAdmission()) {
-                        loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(DecisionObservation.Reason.OVERLOAD)))); loginEvent.setCancelled(true);
+                        loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(DecisionObservation.Reason.OVERLOAD), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true);
                     }
                     return;
                 }
@@ -97,7 +97,7 @@ public class ConnectionGuardBungeeListener implements Listener {
                 decision.facts(vpnResult, currentGeo, checks.vpnExempt(), checks.geoExempt(), asOf);
                 decision.policy(policy.vpnRule, policy.geoRule);
                 if (policy.earlyDenial != null) {
-                    loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(policy.earlyDenial)))); loginEvent.setCancelled(true); return;
+                    loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(policy.earlyDenial), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true); return;
                 }
                 if (policy.vpnFlag) {
                     decision.flag(DecisionObservation.Flag.VPN);
@@ -117,7 +117,7 @@ public class ConnectionGuardBungeeListener implements Listener {
 
                     // Check if player should be kicked
                     if (policy.denial == DecisionObservation.Reason.VPN_FLAG) {
-                        loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(DecisionObservation.Reason.VPN_FLAG)))); loginEvent.setCancelled(true);
+                        loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(DecisionObservation.Reason.VPN_FLAG), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true);
 
                         return;
                     }
@@ -146,7 +146,7 @@ public class ConnectionGuardBungeeListener implements Listener {
 
                         // Check if player should be kicked
                         if (policy.denial == DecisionObservation.Reason.GEO_FLAG) {
-                            loginEvent.setCancelReason(new TextComponent(TextComponent.fromLegacyText(decision.refuse(DecisionObservation.Reason.GEO_FLAG)))); loginEvent.setCancelled(true);
+                            loginEvent.setCancelReason(com.github.gerolndnr.connectionguard.bungee.BungeeChat.kick(decision.refuse(DecisionObservation.Reason.GEO_FLAG), loginEvent.getConnection().getVersion())); loginEvent.setCancelled(true);
                                 return;
                         }
                     }
@@ -167,10 +167,9 @@ public class ConnectionGuardBungeeListener implements Listener {
 
     /** Staff only; the console has its own line from the decision. */
     private void broadcastMessage(com.github.gerolndnr.connectionguard.core.notice.ChatLine line, String permission) {
-        TextComponent message = com.github.gerolndnr.connectionguard.bungee.BungeeChat.render(line);
         for (ProxiedPlayer proxiedPlayer : ConnectionGuardBungeePlugin.getInstance().getProxy().getPlayers()) {
             if (proxiedPlayer.hasPermission(permission)) {
-                proxiedPlayer.sendMessage(message);
+                proxiedPlayer.sendMessage(com.github.gerolndnr.connectionguard.bungee.BungeeChat.render(line, proxiedPlayer.getPendingConnection().getVersion()));
             }
         }
     }

@@ -17,6 +17,26 @@ class LinesTest {
         assertEquals("a   b", Lines.legacy("a § b"));
         assertEquals("Title grey", Lines.plain(Lines.legacy("&f&lTitle &7grey")));
     }
+    @Test void hexColoursBecomeTheFormEveryPlatformReads() {
+        assertEquals("§x§f§f§5§5§0§0Refused", Lines.legacy("&#FF5500Refused"));
+        assertEquals("§x§f§f§5§5§0§0Refused", Lines.legacy("&x&f&f&5&5&0&0Refused"));
+        assertEquals("§7a §x§0§0§a§a§f§fb §lc", Lines.legacy("&7a &#00aaffb &lc"));
+        // Not a colour: left as typed.
+        assertEquals("&#12345 &#gg0000 &#ff55", Lines.legacy("&#12345 &#gg0000 &#ff55"));
+        assertEquals("Refused by rule", Lines.plain(Lines.legacy("&#ff5500Refused &x&0&0&f&f&0&0by &lrule")));
+        assertEquals("Refused", Lines.clean(Lines.legacy("&#ff5500Refused")));
+    }
+    @Test void withoutHexColoursTheNearestNamedOne() {
+        assertEquals("§cRefused §aok §7as is", Lines.downsample("§x§f§f§5§5§5§5Refused §x§5§5§f§f§5§5ok §7as is"));
+        assertEquals("§6orange", Lines.downsample(Lines.legacy("&#ff9900orange")));
+        String codes = "0123456789abcdef";
+        int[] named = {0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xffaa00, 0xaaaaaa,
+                0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
+        for (int i = 0; i < named.length; i++) assertEquals(codes.charAt(i), Lines.nearest(named[i]), Integer.toHexString(named[i]));
+        Lines.hexColours(false);
+        try { assertEquals("§cRefused", Lines.legacy("&#ff5555Refused")); }
+        finally { Lines.hexColours(true); }
+    }
     @Test void spansRoundDownToTheLargestUnit() {
         assertEquals("0 s", Lines.span(en, -5));
         assertEquals("59 s", Lines.span(en, 59_999));

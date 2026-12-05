@@ -32,6 +32,7 @@
 - Changed: `/cg clear` without a target no longer empties the whole cache; use `/cg clear all`.
 - A source that stops answering is reported once, and once when it is back; a used-up daily API budget once a day. The library download line is gone.
 - Discord webhooks use plain words ("Login refused", "Found it / clean / no answer").
+- Hex colours in message files: `&#ff5500` or `&x&f&f&5&5&0&0`, the same on Paper, Folia, Spigot, Velocity and BungeeCord ([#122](https://github.com/gerolndnr/connection-guard/issues/122)). Clients and Spigot servers before 1.16 get the nearest named colour. Player Intelligence warnings now read the same codes as every other message. [Colours](docs/LANGUAGES.md#colours).
 - Fixed: the console no longer shows `§` codes after `/cg reload`. The VPN kick screen no longer shows a staff command or an unreplaced `<your IP>`. `/cg update` answers in one line.
 
 ### Message files

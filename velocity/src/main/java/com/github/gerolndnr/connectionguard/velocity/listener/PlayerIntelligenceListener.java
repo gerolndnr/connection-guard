@@ -8,7 +8,6 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.util.GameProfile;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 /**
  * Player Intelligence after an admitted login: returns at once, any staff warning arrives later. Never denies. Whether
@@ -31,7 +30,7 @@ public final class PlayerIntelligenceListener {
 
     public static void install(ProxyServer proxy) {
         PlayerIntelligence.setNotifier((text, permission) -> {
-            Component message = LegacyComponentSerializer.legacyAmpersand().deserialize(text);
+            Component message = com.github.gerolndnr.connectionguard.velocity.VelocityChat.text(com.github.gerolndnr.connectionguard.core.messages.Lines.legacy(text));
             for (Player player : proxy.getAllPlayers()) if (player.hasPermission(permission)) player.sendMessage(message);
         });
     }

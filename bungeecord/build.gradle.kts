@@ -32,6 +32,11 @@ dependencies {
     shadow("net.luckperms:api:5.4")
     implementation("org.bstats:bstats-bungeecord:3.0.2")
     implementation("net.byteflux:libby-bungee:1.3.1")
+    testImplementation(project(":core"))
+    testImplementation("net.md-5:bungeecord-api:1.20-R0.2")
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 // Compile-time stand-ins for ban plugin events (type names only), so BungeeCord can bind handlers by parameter type;

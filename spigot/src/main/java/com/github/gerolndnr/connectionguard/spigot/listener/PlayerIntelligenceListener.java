@@ -5,7 +5,6 @@ import com.github.gerolndnr.connectionguard.core.player.PlayerIntelligence;
 import com.github.gerolndnr.connectionguard.core.player.connectors.ProfileTextures;
 import com.github.gerolndnr.connectionguard.spigot.PlatformTasks;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -35,7 +34,7 @@ public final class PlayerIntelligenceListener implements Listener {
 
     public static void install(PlatformTasks tasks) {
         PlayerIntelligence.setNotifier((text, permission) -> {
-            String message = ChatColor.translateAlternateColorCodes('&', text);
+            String message = com.github.gerolndnr.connectionguard.core.messages.Lines.legacy(text);
             tasks.global(() -> {
                 for (Player player : new ArrayList<>(Bukkit.getOnlinePlayers()))
                     tasks.entity(player, () -> { if (player.hasPermission(permission)) player.sendMessage(message); });

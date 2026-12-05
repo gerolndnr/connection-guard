@@ -12,7 +12,11 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 public final class VelocityChat {
     private VelocityChat() { }
 
-    public static Component text(String legacy) { return LegacyComponentSerializer.legacySection().deserialize(legacy); }
+    /** Section-sign codes, hex colours ({@code §x§r§r§g§g§b§b}) included; Velocity itself shows clients before 1.16 the nearest named colour. */
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder().character('§')
+            .hexColors().useUnusualXRepeatedCharacterHexFormat().build();
+
+    public static Component text(String legacy) { return LEGACY.deserialize(legacy); }
 
     public static Component render(ChatLine line) {
         Component out = Component.empty();
