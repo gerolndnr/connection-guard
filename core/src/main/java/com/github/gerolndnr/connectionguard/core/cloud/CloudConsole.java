@@ -13,4 +13,10 @@ public interface CloudConsole {
     void link(String url);
     /** This server is linked. justLinked: it was linked while running, as opposed to found linked at start. */
     void linked(String networkName, boolean justLinked);
+    /**
+     * True while an existing installation is still starting: nothing on the console waits for a link yet, so the first
+     * Cloud request can wait until the start has settled. False for a new installation, whose first block waits for its
+     * link, and once the server runs (a Cloud switched on with /cg cloud enable registers at once).
+     */
+    default boolean restarting() { return false; }
 }

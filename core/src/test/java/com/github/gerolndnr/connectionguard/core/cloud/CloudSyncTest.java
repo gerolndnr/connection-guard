@@ -82,6 +82,8 @@ class CloudSyncTest {
         @Override public void on(String host) { events.add("on " + host); }
         @Override public void link(String url) { links.add(url); events.add("link " + url); }
         @Override public void linked(String networkName, boolean justLinked) { events.add("linked " + networkName + " just=" + justLinked); }
+        volatile boolean restarting;
+        @Override public boolean restarting() { return restarting; }
     }
     private static String unclaimed() {
         return "{\"next_sync_in\":60,\"live\":false,\"claimed\":false,\"network_name\":null,\"link_code\":\"7KQM-4P2X\","
@@ -182,6 +184,24 @@ class CloudSyncTest {
         for (int i = 0; i < 300 && console.links.isEmpty(); i++) Thread.sleep(10);
         assertEquals(1, installs);
         assertEquals(1, console.links.size());
+    }
+
+    @Test void aRestartWithoutIdentityWaitsLikeAKnownOne() throws Exception {
+        // An earlier registration failed (here: never ran). While the server is still starting nothing waits for the
+        // link, so the first request keeps the spread-out delay instead of landing in the first seconds of the start.
+        CloudSync.newInstallDelaySeconds = 0;
+        ConsoleRecorder console = new ConsoleRecorder();
+        console.restarting = true;
+        CloudSync.setConsole(console);
+        startSync(Collections.emptyMap());
+        Thread.sleep(300);
+        assertEquals(0, installs);
+        assertTrue(console.links.isEmpty());
+        // Once the server runs, switching the Cloud on again registers at once.
+        console.restarting = false;
+        CloudSync.stop(); startSync(Collections.emptyMap());
+        for (int i = 0; i < 300 && console.links.isEmpty(); i++) Thread.sleep(10);
+        assertEquals(1, installs);
     }
 
     @Test void switchedOffCloudTellsTheConsoleWhy() {

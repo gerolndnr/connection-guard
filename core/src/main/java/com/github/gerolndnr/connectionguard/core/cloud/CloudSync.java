@@ -249,9 +249,16 @@ public final class CloudSync {
         }
         com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.start(new IntelCloudContributionSink(), settings.contributePlayerIntel, log);
         DecisionObservers.setInternal(recorder);
-        // A new installation registers at once so its personal link is ready while the server finishes starting.
-        // Known identities keep the spread-out first sync.
-        if (newIdentity) scheduleFirst(newInstallDelaySeconds);
+        // A new installation registers at once so its personal link is ready while the server finishes starting; so does
+        // a Cloud switched on while the server runs. A restart without an identity (its earlier registration failed,
+        // often because the Cloud is unreachable from this host) keeps the spread-out first sync of known identities:
+        // nothing waits for its link yet, and a quick retry would land in the first seconds of every start.
+        boolean restarting = false;
+        if (presentation != null) {
+            try { restarting = presentation.restarting(); }
+            catch (RuntimeException | LinkageError unavailable) { PluginErrorReports.record(unavailable, PluginErrorReports.Context.OTHER); }
+        }
+        if (newIdentity && !restarting) scheduleFirst(newInstallDelaySeconds);
         else schedule(FIRST_DELAY + new Random().nextInt(10));
     }
 
