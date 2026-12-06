@@ -3,7 +3,7 @@
   <img src="docs/connection-guard-logo-dark.png#gh-dark-mode-only" alt="Connection Guard" width="360">
 </p>
 
-> Release **0.6.2**: player names in the dashboard decision log, opt-in player details in rich webhooks, and changes to provider failover, join waves and Intel defaults. [Changes and upgrade notes](CHANGELOG.md#062--2026-11-28).
+> Release **0.7.0**: signed update notices with `/cg update`, kick screens with a support code, `/cg doctor` and `/cg explain` that start with the verdict, Player Intelligence for servers linked to Connection Guard Cloud, hex colours in message files, and join waves that no longer overflow the lookup queue. [Changes and upgrade notes](CHANGELOG.md#070--2026-12-06).
 
 
 # Connection Guard
@@ -14,7 +14,7 @@ Free, open-source **VPN/proxy checks and country rules** for Spigot, BungeeCord 
 
 [Website](https://connectionguard.net) · [Download](https://connectionguard.net/download) · [Set up your server](docs/README.md) · [Get help](https://github.com/gerolndnr/connection-guard/issues) · [Discord](https://discord.gg/8q4HFCh2RK)
 
-**Release: [0.6.2](https://github.com/gerolndnr/connection-guard/releases/tag/0.6.2).** [Changes and upgrade guide](CHANGELOG.md).
+**Release: [0.7.0](https://github.com/gerolndnr/connection-guard/releases/tag/0.7.0).** [Changes and upgrade guide](CHANGELOG.md).
 
 **MIT licensed.** No Connection Guard account or GitHub star is required. An optional free dashboard is available, on by default and off with one setting; see [docs/CLOUD.md](docs/CLOUD.md). External detection providers have their own quotas and usage terms; free software does not imply unlimited free lookups.
 
