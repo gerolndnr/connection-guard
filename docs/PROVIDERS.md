@@ -22,6 +22,7 @@ Reviewed 2 October 2026. Check the linked official information before deployment
 | --- | --- | --- |
 | ProxyCheck | VPN/proxy and geo; optional late fallback in the 0.6.1 template | [Pricing](https://proxycheck.io/pricing/) and [API documentation](https://proxycheck.io/api/) |
 | IP-API | VPN/proxy and geo; final VPN fallback, geo requires opt-in | [JSON documentation](https://ip-api.com/docs/api:json) |
+| IP2Location.io | Geo only, in releases after 0.7.0; HTTPS, optional API key | [Pricing](https://www.ip2location.io/pricing), [documentation](https://www.ip2location.io/ip2location-documentation), [terms](https://www.ip2location.io/terms-of-service) and [privacy](https://www.ip2location.io/privacy-policy) |
 | IPHub | VPN/proxy; API key configured in the plugin | [API documentation](https://iphub.info/api) |
 | VPNAPI | VPN/proxy; API key configured in the plugin | [Official site](https://vpnapi.io/) |
 | IPQualityScore | Optional native adapter; [configuration and exact risk](IPQUALITYSCORE.md) | [API](https://www.ipqualityscore.com/documentation/proxy-detection-api/overview) and [terms](https://www.ipqualityscore.com/terms-of-service) |
@@ -30,6 +31,8 @@ Reviewed 2 October 2026. Check the linked official information before deployment
 ProxyCheck currently advertises **1,000 daily queries** for its registered free plan. This is a query allowance, not a count of unique Minecraft players. Check your account's actual allowance.
 
 The free IP-API endpoint allows **45 requests per minute per source IP**, uses HTTP and **does not allow commercial use**. Persistent overuse can trigger a temporary ban. Choose a suitable supported provider for your use; Connection Guard does not automatically purchase a plan.
+
+IP2Location.io (reviewed 6 December 2026) answers **1,000 lookups a day without a key** and **50,000 a month with a free key**, both over HTTPS. Select it with `provider.geo.service: 'IP2Location'` and put an optional key in `provider.geo.ip2location.api-key`; Connection Guard sends the key as an `Authorization: Bearer` header. Without a key, Connection Guard stops at 1,000 lookups a day, and a used-up allowance (error 10007) rests until 00:00 UTC. With a key, the service's own allowance applies. The free and keyless plans report open proxies only, so Connection Guard uses IP2Location.io for countries and never for VPN votes. Free and keyless use requires a visible credit, for example "This server uses IP2Location.io IP geolocation web service." with a link to https://www.ip2location.io; paid plans need none. Its terms allow cached answers for at most 30 days, well above the 72-hour default of `provider.cache.expiration.geo`.
 
 ## How requests accumulate
 

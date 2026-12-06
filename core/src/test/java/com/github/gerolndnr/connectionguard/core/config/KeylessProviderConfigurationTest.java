@@ -101,5 +101,22 @@ class KeylessProviderConfigurationTest {
         old.put("provider.vpn.blackbox.require-confirmation","false");
         assertThrows(IllegalArgumentException.class,()->new ProviderConfiguration(old::get,Collections.singletonList("blackbox")));
     }
-
+    @Test void ip2LocationGeoStopsAtItsKeylessDailyAllowanceAndLeavesAKeysAllowanceToTheService() {
+        Map<String,Object> yaml=new Yaml().load(getClass().getResourceAsStream("/config.yml"));
+        assertEquals("", value(yaml,"provider.geo.ip2location.api-key"));
+        @SuppressWarnings("unchecked") Map<String,Object> geo=(Map<String,Object>)value(yaml,"provider.geo");
+        geo.put("service","IP2Location");
+        ProviderConfiguration keyless=new ProviderConfiguration(path->value(yaml,path),keys(yaml));
+        assertTrue(keyless.geo instanceof com.github.gerolndnr.connectionguard.core.geo.Ip2LocationGeoProvider);
+        assertEquals(Integer.valueOf(1000), keyless.dayBudgets.get("Ip2LocationGeoProvider"));
+        assertEquals(Integer.valueOf(0), keyless.minuteBudgets.get("Ip2LocationGeoProvider"));
+        @SuppressWarnings("unchecked") Map<String,Object> ip2location=(Map<String,Object>)geo.get("ip2location");
+        ip2location.put("api-key","operator-owned-test-key");
+        ProviderConfiguration keyed=new ProviderConfiguration(path->value(yaml,path),keys(yaml));
+        assertEquals(Integer.valueOf(0), keyed.dayBudgets.get("Ip2LocationGeoProvider"));
+        assertEquals(keyless.cacheNamespace, keyed.cacheNamespace);
+        geo.put("service","IP2Location.io");
+        IllegalArgumentException wrong=assertThrows(IllegalArgumentException.class,()->new ProviderConfiguration(path->value(yaml,path),keys(yaml)));
+        assertTrue(wrong.getMessage().contains("IP2Location"));
+    }
 }

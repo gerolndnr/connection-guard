@@ -1,5 +1,12 @@
 # Changelog
 
+## Next release after 0.7.0 — unreleased
+
+### Country lookups
+
+- New country service **IP2Location.io**: `provider.geo.service: 'IP2Location'`. It answers over HTTPS, 1,000 lookups a day without a key and 50,000 a month with a free key in `provider.geo.ip2location.api-key`. The key travels in a request header, never in the address. Without a key Connection Guard stops at 1,000 lookups a day; with one it leaves the allowance to the service. When the keyless allowance is used up, lookups rest until 00:00 UTC instead of retrying every minute.
+- IP2Location.io looks up countries only and never votes on VPNs: its free plans report open proxies alone. Its free and keyless use asks for a visible credit, for example "This server uses IP2Location.io IP geolocation web service." Existing configurations are not changed; the shipped geo service stays Disabled.
+
 ## 0.7.0 — unreleased
 
 ### Updates

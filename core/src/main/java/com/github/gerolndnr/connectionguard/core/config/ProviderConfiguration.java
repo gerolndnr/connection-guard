@@ -200,10 +200,13 @@ public final class ProviderConfiguration {
                 ? new LocalGeoProvider(loaded.stream().filter(snapshot -> snapshot.source.kind == LocalSource.Kind.GEO).findFirst().get(),
                     loaded.stream().filter(snapshot -> snapshot.source.kind == LocalSource.Kind.ASN).findFirst().orElse(null))
                 : geoService.equalsIgnoreCase("IP-API") ? new IpApiGeoProvider()
+                : geoService.equalsIgnoreCase("IP2Location") ? new Ip2LocationGeoProvider(GuardSettings.string(value, "provider.geo.ip2location.api-key", ""))
                 : new ProxyCheckGeoProvider(GuardSettings.string(value, "provider.vpn.proxycheck.api-key", ""), proxyCheckV3, sharedProxyCheck);
         String id = geo == null ? "disabled" : geo.getClass().getSimpleName();
+        // IP2Location.io: 1,000 a day without a key; a key's monthly allowance is left to the service.
         int day = GuardSettings.integer(value, "provider.geo.daily-budget", geo instanceof ProxyCheckGeoProvider
-                ? GuardSettings.string(value, "provider.vpn.proxycheck.api-key", "").isEmpty() ? 100 : 1000 : 0);
+                ? GuardSettings.string(value, "provider.vpn.proxycheck.api-key", "").isEmpty() ? 100 : 1000
+                : geo instanceof Ip2LocationGeoProvider && !((Ip2LocationGeoProvider) geo).keyed() ? 1000 : 0);
         int minute = GuardSettings.integer(value, "provider.geo.minute-budget", geo instanceof IpApiGeoProvider ? 45 : 0);
         if (day < 0 || minute < 0) throw new IllegalArgumentException("Geo budgets must be nonnegative.");
         if (geo != null) { dayBudgets.put(id, day); minuteBudgets.put(id, minute); }

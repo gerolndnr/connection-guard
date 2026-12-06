@@ -48,7 +48,8 @@ public final class CloudManagedConfig {
         f.put("provider.vpn.iphub.api-key", new Field(Kind.SECRET, null, 0, 0));
         f.put("provider.vpn.vpnapi.enabled", b());
         f.put("provider.vpn.vpnapi.api-key", new Field(Kind.SECRET, null, 0, 0));
-        f.put("provider.geo.service", e("IP-API", "ProxyCheck", "Local", "Disabled"));
+        f.put("provider.geo.service", e("IP-API", "IP2Location", "ProxyCheck", "Local", "Disabled"));
+        f.put("provider.geo.ip2location.api-key", new Field(Kind.SECRET, null, 0, 0));
         f.put("provider.cache.expiration.vpn", new Field(Kind.INT, null, 1, 525_600));
         f.put("provider.cache.expiration.geo", new Field(Kind.INT, null, 1, 525_600));
         for (String scope : new String[]{"vpn", "geo"}) {

@@ -396,12 +396,18 @@ provider:
     sources: []
   geo:
     # Available services:
-    # - IP-API (Free, no api key required, 45 requests per minute)
+    # - IP2Location (IP2Location.io over HTTPS: 1,000 lookups a day without a key, 50,000 a month with a free key.
+    #               Its free use asks for a credit such as "This server uses IP2Location.io IP geolocation web service.")
+    # - IP-API (Free, no api key required, 45 requests per minute; HTTP only, non-commercial)
     # - ProxyCheck (Free, api key is free and optional and can be configured above in the vpn section,
     #               100 requests per day without api key or 1.000 requests per day with api key)
     # - Local (operator-imported country/city MMDB plus optional ASN; no API)
     # - Disabled (geo stays UNKNOWN; choose an appropriate failure policy)
     service: 'Disabled'
+    ip2location:
+      # Optional key from https://www.ip2location.io (sent as a header, never in the address).
+      # Without a key Connection Guard stops at 1,000 lookups a day; with one, the service's own allowance applies.
+      api-key: ''
   cache:
     # The cache is very important to effectively use the requests you have and avoid running into the request limit.
     # Once a request to a service is made, its data is stored for the specified duration (see below) and used instead of

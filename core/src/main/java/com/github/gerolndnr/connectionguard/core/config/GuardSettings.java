@@ -107,7 +107,7 @@ public final class GuardSettings {
             }
         }
         String service = string(value, "provider.geo.service", "IP-API");
-        if (!service.equalsIgnoreCase("IP-API") && !service.equalsIgnoreCase("ProxyCheck") && !service.equalsIgnoreCase("Local") && !service.equalsIgnoreCase("Disabled")) throw new IllegalArgumentException("Geo service must be IP-API, ProxyCheck, Local or Disabled.");
+        if (!service.equalsIgnoreCase("IP-API") && !service.equalsIgnoreCase("IP2Location") && !service.equalsIgnoreCase("ProxyCheck") && !service.equalsIgnoreCase("Local") && !service.equalsIgnoreCase("Disabled")) throw new IllegalArgumentException("Geo service must be IP2Location, IP-API, ProxyCheck, Local or Disabled.");
         if (service.equalsIgnoreCase("IP-API") || bool(value, "provider.vpn.ip-api.enabled", false)) {
             warnings.add("IP-API's free plan looks addresses up without encryption (HTTP) and is for non-commercial use only. Check its terms or pick another source.");
         }

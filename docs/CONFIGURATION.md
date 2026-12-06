@@ -42,6 +42,6 @@ Exceptions are configured separately under `behavior.vpn.exemptions` and `behavi
 
 ## Providers and messages
 
-[Review limits, recipients and terms](PROVIDERS.md). The 0.6.0 template selects `provider.geo.service: Disabled`, so no geo lookup sends an IP. On existing installations, disabling geo kicks alone does not stop an enabled geo lookup. To enable geo deliberately, one supported choice is `provider.geo.service: 'ProxyCheck'`, using `provider.vpn.proxycheck.api-key` as appropriate for that service. Restart after the change; this does not promise unlimited free requests.
+[Review limits, recipients and terms](PROVIDERS.md). The 0.6.0 template selects `provider.geo.service: Disabled`, so no geo lookup sends an IP. On existing installations, disabling geo kicks alone does not stop an enabled geo lookup. To enable geo deliberately, one supported choice is `provider.geo.service: 'ProxyCheck'`, using `provider.vpn.proxycheck.api-key` as appropriate for that service. In releases after 0.7.0, `provider.geo.service: 'IP2Location'` answers 1,000 lookups a day over HTTPS without a key; an optional key goes in `provider.geo.ip2location.api-key`. Restart after the change; this does not promise unlimited free requests.
 
 The generated `translation/en.yml` and `message-language` control messages. Kick messages should name the relevant server rule and explain how a legitimate player can get help. Keep secrets out of player-facing messages.
