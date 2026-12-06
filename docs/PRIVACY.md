@@ -11,6 +11,7 @@ names Cameron Munroe, while no written terms are published. ip-check.net publish
 no operator, terms or privacy policy. zowi is operated by the FoxGate developer.
 Operators must include these recipients in their server privacy information
 before opting in; [endpoints, source links and controls](PROVIDERS.md#new-keyless-recipients-in-060).
+Selecting `provider.geo.service: 'IP2Location'` (releases after 0.7.0) adds IP2Location.io as a recipient of each address whose country is not cached: Hexasoft Development Sdn. Bhd., Malaysia; the keyless service runs in a US data centre ([privacy policy](https://www.ip2location.io/privacy-policy)). Name it in your server privacy information before selecting it.
 The `keyless-providers-v052.notice` marker stores only that the upgrade
 recommendation has been consumed, not player information.
 

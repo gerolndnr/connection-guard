@@ -93,6 +93,12 @@ public final class ProviderHttp {
     }
     /** Recognized quota denial only; never guess exhausted quota from a generic 429. */
     public static boolean exhaustedDailyQuota(JsonObject json) {
+        // IP2Location.io keyless: HTTP 429 with error 10007 until 00:00 UTC.
+        com.google.gson.JsonElement error = json.get("error");
+        if (error != null && error.isJsonObject()) {
+            com.google.gson.JsonElement code = error.getAsJsonObject().get("error_code");
+            return code != null && code.isJsonPrimitive() && code.getAsJsonPrimitive().isNumber() && code.getAsInt() == 10007;
+        }
         com.google.gson.JsonElement field = json.get("message");
         if (field == null || !field.isJsonPrimitive() || !field.getAsJsonPrimitive().isString()) return false;
         String message = field.getAsString().toLowerCase(java.util.Locale.ROOT);
