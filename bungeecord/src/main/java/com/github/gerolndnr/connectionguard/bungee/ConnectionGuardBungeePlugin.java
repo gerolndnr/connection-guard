@@ -242,14 +242,7 @@ public class ConnectionGuardBungeePlugin extends Plugin {
     }
 
     private com.github.gerolndnr.connectionguard.core.messages.LanguageFiles.Loaded<net.md_5.bungee.config.Configuration> loadMessages(Object language) {
-        return com.github.gerolndnr.connectionguard.core.messages.LanguageFiles.load(getDataFolder().toPath(), language, new com.github.gerolndnr.connectionguard.core.messages.LanguageFiles.Parser<net.md_5.bungee.config.Configuration>() {
-            public net.md_5.bungee.config.Configuration parse(java.nio.file.Path file) throws Exception {
-                try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(file, java.nio.charset.StandardCharsets.UTF_8)) {
-                    return net.md_5.bungee.config.ConfigurationProvider.getProvider(net.md_5.bungee.config.YamlConfiguration.class).load(reader);
-                }
-            }
-            public Object value(net.md_5.bungee.config.Configuration document, String key) { return document.get(key, null); }
-        });
+        return com.github.gerolndnr.connectionguard.core.messages.LanguageFiles.load(getDataFolder().toPath(), language, new BungeeLanguageParser());
     }
 
     public static ConnectionGuardBungeePlugin getInstance() {
