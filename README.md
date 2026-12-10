@@ -3,7 +3,7 @@
   <img src="docs/connection-guard-logo-dark.png#gh-dark-mode-only" alt="Connection Guard" width="360">
 </p>
 
-> Release **0.7.0**: signed update notices with `/cg update`, kick screens with a support code, `/cg doctor` and `/cg explain` that start with the verdict, Player Intelligence for servers linked to Connection Guard Cloud, hex colours in message files, and join waves that no longer overflow the lookup queue. [Changes and upgrade notes](CHANGELOG.md#070--2026-12-06).
+> Release **0.7.0**: signed update notices with `/cg update`, kick screens with a support code, `/cg doctor` and `/cg explain` that start with the verdict, Player Intelligence for servers linked to Connection Guard Cloud, hex colours in message files, and join waves that no longer overflow the lookup queue. [Changes and upgrade notes](CHANGELOG.md#070--2026-12-10).
 
 
 # Connection Guard
