@@ -129,7 +129,9 @@ Website texts first, then API and dashboard, then the plugin. The dashboard must
    `SHA256SUMS`. All appear together.
 2. `release_operations.py modrinth publish` and `hangar publish` (standalone JAR).
 3. **Owner:** SpigotMC update in the browser, external download to the GitHub JAR.
-4. Release list: `ci/release_index.py add X.Y.Z --severity …`, notes in English and German that only inform, PR and merge.
+4. Release list: first move `master` to `X.Y.(Z+1)-SNAPSHOT` (section 9): while `master` carries the released version,
+   `ci/verify_version.py` fails every new commit, this PR included. Then `ci/release_index.py add X.Y.Z --severity …`,
+   notes in English and German that only inform, PR and merge.
    Start the workflow *Release list*; **Owner** approves the environment `release`. Then
    `https://intel.connectionguard.net/releases.json` and the cloud's `/v1/releases.json` list X.Y.Z with a valid signature.
 5. Download every published file again and compare it with the qualified SHA-256 (the helper does this for GitHub, Modrinth
@@ -141,7 +143,8 @@ Download page and listing descriptions; one Discord post in `updates` (dry run f
 
 ## 9. After the release
 
-- `master` to `X.Y.(Z+1)-SNAPSHOT`; `ci/messages.py history` so the released default texts stay recognisable.
+- `master` to `X.Y.(Z+1)-SNAPSHOT` (already done before the release list, step 7.4); `ci/messages.py history` so the
+  released default texts stay recognisable.
 - Evidence in `delivery/releases/X.Y.Z/`, an entry in `docs/OPERATIONS.md` of the operations workspace.
 - The benchmark's stable product moves to the new release (`connection-guard-XYZ`), measured nightly from then on.
 - Watch error reports, adoption and support. A fix is always a new version; tags and published files are never replaced.
