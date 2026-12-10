@@ -16,9 +16,12 @@ WORK = '/work'
 os.makedirs(f'{WORK}/plugins/bStats', exist_ok=True)
 shutil.copy('/velocity.jar', f'{WORK}/velocity.jar')
 shutil.copy('/plugin.jar', f'{WORK}/plugins/connection-guard.jar')
+if os.path.isfile('/rtt-wire.jar'):
+    shutil.copy('/rtt-wire.jar', f'{WORK}/plugins/rtt-wire.jar')
 open(f'{WORK}/plugins/bStats/config.txt', 'w').write(
     'enabled=false\nserver-uuid=00000000-0000-4000-8000-000000000000\nlog-errors=false\nlog-sent-data=false\nlog-response-status-text=false\n')
-env = dict(os.environ, CONNECTIONGUARD_CLOUD='false')
+env = dict(os.environ, CONNECTIONGUARD_CLOUD='false', CONNECTIONGUARD_INTEL_REFRESH='false',
+           CONNECTIONGUARD_TOR_REFRESH='false')
 subprocess.Popen([sys.executable, '/fixture/backend.py'], env=env)
 
 
@@ -50,7 +53,8 @@ path = os.path.join(config_dir, 'config.yml')
 config = yaml.safe_load(open(path))
 config.setdefault('lookup', {})['api-policy'] = 'LOCAL_ONLY'
 config['experimental'] = {'connection-probe': {'enabled': True, 'gap-threshold-ms': int(os.environ.get('GAP_THRESHOLD_MS', '40')),
-                                               'journal': True, 'reverse-dns': True}}
+                                                'journal': os.environ.get('CG_LAB_JOURNAL', 'true') == 'true',
+                                                'reverse-dns': os.environ.get('CG_LAB_PTR', 'true') == 'true'}}
 yaml.safe_dump(config, open(path, 'w'), sort_keys=False)
 print(f'patched {path}', flush=True)
 os.chdir(WORK)

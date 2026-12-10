@@ -2,7 +2,7 @@
 
 Observe-only experiment on Velocity (`experimental.connection-probe.enabled: true`, `/cg probe`). It collects signals that may identify proxies and VPNs, so real data can show which of them are worth building. It never blocks a login and never changes a verdict. The two signals it started with:
 
-- **Ping gap:** the kernel's TCP round trip ends at the TCP peer, while the keep-alive ping reaches the player. A ping far above the TCP round trip means a TCP-terminating proxy (SOCKS, residential proxy, booster) between player and server.
+- **Ping gap:** the kernel's TCP round trip ends at the TCP peer, while the keep-alive ping reaches the Minecraft client. A sustained gap can indicate TCP termination, but slow clients can produce the same signal. See the [paired RTT benchmark](rtt/README.md).
 - **Segment size:** the MSS in the player's SYN shows the link's MTU. A tunnel lowers it (WireGuard's default MTU 1420 gives 1380); PPPoE (1452) and DS-Lite (1420) are named so they are not mistaken for tunnels.
 
 `run.sh` starts Velocity with the plugin, a minimal 1.21.11 backend and five bench clients on an internal Docker network, emulates their links with the Docker VM's `tc`/`ip`, and prints the probe line per player.
@@ -25,7 +25,7 @@ Result of 25 Oct 2026 (50 ms emulated delay):
 Limits:
 
 - The bench client answers keep-alives at once. A real client handles them in its game loop (one frame, more under load), so real gaps are noisier; the minimum over several pings and the 40 ms threshold are first guesses to measure on real players.
-- A proxy close to the server barely widens the gap; a proxy close to the player is the case it catches.
+- A gap grows with latency from the TCP relay to the player, not from the relay to the server.
 - The segment size sees the TCP peer: through a TCP-terminating proxy it is the proxy's MSS. A VPN that clamps MSS to 1460, or a player whose own MTU is lowered for other reasons, is not told apart.
 - Linux with Netty's epoll transport only. HAProxy/TCPShield in front, or a backend behind a proxy, are skipped (`behind-tcp-proxy`). Velocity only; Paper and BungeeCord are not wired.
 
