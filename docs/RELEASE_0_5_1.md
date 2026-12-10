@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Connection Guard 0.5.1 qualification
 
 Maintenance release based on the complete 0.5.0 source history. The functional change initializes Velocity bStats with the verified project ID 22913, supplies its injected factory from the combined JAR and shuts down its Metrics instance. bStats failures do not interrupt connection checks. Global bStats opt-out remains supported.

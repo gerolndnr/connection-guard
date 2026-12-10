@@ -1,6 +1,8 @@
-# Connection identity and optional native Floodgate records
+[← All docs](README.md)
 
-Development contract for the next feature release. Published 0.4.11 remains unchanged.
+# Proxy forwarding, Floodgate and identity
+
+When Connection Guard trusts a player's UUID, for UUID rules and exemptions, and when it does not. In short: online-mode logins are verified; a UUID forwarded by a proxy counts only after you declare the proxy trusted with `identity.trust-forwarded-uuid` and have locked down direct access to the backend; on qualified Paper and Folia builds, `identity.paper-modern-forwarding` verifies logins forwarded by your Velocity proxy; Floodgate identities count only with `identity.floodgate.enabled`.
 
 Connection Guard distinguishes a platform's per-connection Java authentication, an
 operator's declared forwarding trust, a legacy Bukkit global online-mode flag, and

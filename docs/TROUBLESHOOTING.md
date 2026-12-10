@@ -1,41 +1,97 @@
-# A legitimate player is flagged: what to check
+[← All docs](README.md)
 
-Website guides: [Block VPNs on a Minecraft server](https://connectionguard.net/guides/block-vpn-minecraft-server) · [Block countries on a Minecraft server](https://connectionguard.net/guides/block-countries-minecraft-server).
+# Troubleshooting
 
-A positive provider result is not proof that a player is malicious. Identify the rule, the data and the actual client IP before changing policy.
+Start with `/cg doctor`. It names each problem it can see and the next step for it. The sections below cover what it cannot see.
 
-## Identify the decision
+## A player was refused and should not have been
 
-1. Record plugin, platform and Java versions; check successful initialization and registered providers.
-2. Determine whether the action came from a VPN/proxy flag or a country rule. Review `behavior.vpn`, `behavior.geo` and `required-positive-flags`.
-3. Privately run `/cg explain <IP>` (or the code from the kick screen) for an authorized test address and compare with the expected client IP. Proxy and Geyser/Floodgate forwarding require their own verification. Do not publish IPs or player identities.
-4. Review the provider classification and cached data. After correcting the cause, `/cg clear <IP>` removes the cached VPN and country answers for that address. Fresh requests may return the same classification.
-5. [Evaluate with notifications](CONFIGURATION.md) in an authorized test environment. Confirm any unwanted commands/webhooks are also disabled.
+1. **Ask for the code.** Every kick screen ends with four characters, for example `K7QM`. Run `/cg explain K7QM`. Codes are kept 24 hours, also across restarts. Without a code, `/cg explain <player name>` finds a recent refusal, and `/cg explain <IP>` checks an address.
+2. **Read the verdict.** The first line says what happened; below it you see what each source found, the country and the rule that decided. `/cg explain <code> full` shows every raw value.
+3. **Let the player in.** The quickest way is a rule for their address: `/cg allow add 203.0.113.7 vpn 30d` (use `geo` for a country refusal). Staff with the notification permission can also click **Allow** on the refusal line. [Access rules](ACCESS_RULES.md).
 
-A higher vote threshold requires enough enabled providers and can miss genuine VPN/proxy connections. No threshold promises zero false positives. Ask the provider to review an incorrect classification when appropriate.
+If the same kind of player is refused again and again, change the policy instead:
 
-## Permission exemptions
+| `/cg explain` says | What it means | What you can do |
+| --- | --- | --- |
+| Private Relay | Cloudflare WARP or iCloud Private Relay, which many phones use by default | Set `provider.local.connectionguard-intel.relay: ALLOW` |
+| hosting network | The address belongs to a data centre or cloud provider | Set `provider.local.connectionguard-intel.hosting: REVIEW` |
+| A VPN from one service only | One source flagged it, the others did not answer or were not asked | Compare with `/cg explain <IP> full`; report a wrong result to that service |
+| A country | Your country rule matched | Check `behavior.geo.type` and `list`; a VPN can make a player appear in another country |
+| blocked by a rule | One of your own `deny` rules | `/cg deny list`, then `/cg deny remove <target>` |
 
-The permissions are `connectionguard.exemption.vpn` and `connectionguard.exemption.geo`, with separate configuration switches:
+After a change, `/cg clear <IP>` forgets the cached answer for that address, so the next login is checked again. A detection result is not proof that a player did anything wrong. [Your policy](CONFIGURATION.md) · [Detection services](PROVIDERS.md).
 
-```yaml
-behavior:
-  vpn:
-    use-permission-exemption: true
-  geo:
-    use-permission-exemption: true
-```
+## Almost every player is refused, or every login shows the same address
 
-This is a partial config; edit the existing fields. A permission alone does not enable the feature. All three adapters use LuckPerms for the pre-login exemption lookup; notification permissions are checked separately through each platform. Verify permissions on the **same server/proxy where Connection Guard runs**, with the actual UUID and applicable context. A VPN exemption does not exempt a country rule.
+Connection Guard runs on a backend behind a proxy that does not pass on the players' addresses. Every login then seems to come from the proxy's address, often a private one such as `127.0.0.1` or `10.0.0.5`. Connection Guard skips checks for private addresses and `/cg doctor` says "logins came from a local network address".
 
-The published 0.4.11 hotfix addresses the bStats startup dependency; it does not deliver the newer identity/permission development work. A user reported an exemption problem in 0.4.9, whose exact deployment is still unknown. [Named LuckPerms/Floodgate development tests and remaining limits](PERMISSION_VALIDATION.md) now provide reproducible context, missing-SDK and native gateway cases; they do not prove that original report resolved.
+Fix it by installing Connection Guard on the proxy instead ([Velocity](quickstarts/VELOCITY.md), [BungeeCord](quickstarts/BUNGEECORD.md)), or by turning on [IP forwarding](https://connectionguard.net/guides/minecraft-ip-forwarding) between proxy and backend. On a LAN server, private addresses are expected.
 
-If correct settings still fail, submit a reproducible case. Include VPN versus geo, where LuckPerms runs, the applicable login context and whether the identity is Java, offline, forwarded or Floodgate-linked. Do not publish the player's UUID or connection address. Config exemption lists are a separate path, subject to identity/IP checks; do not broaden forwarding trust as a generic workaround.
+## Players are let in without a check
 
-## Limits and provider errors
+The console warns every five minutes, and `/cg doctor` says "logins were let in without a clear VPN answer". It happens when no source could answer: services were down, slow or out of quota. `failure-policy.vpn: OPEN` (the default) then lets the player in.
 
-[Check provider allowance](PROVIDERS.md) and sanitized startup/error output. Repeated full cache clears can worsen request limits. Incomplete provider responses retry on subsequent connections; failures can still consume quota. Restart after provider/cache changes.
+- `/cg providers` shows each source, its state and today's use.
+- Keep Connection Guard Intel on (the default): it answers locally, without a request.
+- Add a second service, for example ProxyCheck with a free key: [Detection services](PROVIDERS.md).
+- If letting players in unchecked is worse for your server than refusing them for a moment, set `failure-policy.vpn: CLOSED`: [When a service does not answer](PROVIDER_FAILURES.md).
 
-## Report a reproducible issue
+## A service stopped answering, or its budget is used up
 
-Use [GitHub issues](https://github.com/gerolndnr/connection-guard/issues) or [Discord](https://discord.gg/8q4HFCh2RK). Include versions, proxy/backend arrangement, relevant sanitized settings, expected/actual behavior and steps. For exceptions include the config switch, platform holding permissions and node tested. Remove keys, webhook URLs, player IPs/UUIDs and unrelated private logs.
+The console says so once when it happens and once when the service is back. In between, the other sources and the cache keep checking. A used-up daily budget (`lookup.api-daily-budget` or a service's `daily-budget`) is reported once a day and resets at midnight UTC. `/cg providers` shows the state; a wrong API key appears there as well.
+
+<a id="permission-exemptions"></a>
+
+## An exemption permission does not work
+
+Check these in order:
+
+1. The switch is on: `behavior.vpn.use-permission-exemption: true` (and `geo` for the country rule). The permission alone does nothing.
+2. LuckPerms runs on the **same** server or proxy as Connection Guard, and the permission is set there.
+3. The permission is not limited to a world: the check runs before the player is in one.
+4. The right scope: `connectionguard.exemption.vpn` does not exempt the country rule, and `.geo` does not exempt the VPN check.
+5. The account is verified: online mode, or a forwarded UUID from a proxy you declared trusted. An offline-mode name can be picked by anyone, so it never exempts.
+
+A rule is often simpler: `/cg exempt add <IP or UUID> vpn 30d`. More background: [identity](NATIVE_IDENTITY.md) and [permission evidence](PERMISSION_VALIDATION.md).
+
+## Staff don't see refusal lines
+
+- They need `connectionguard.notify.vpn` or `connectionguard.notify.geo`. On Velocity and BungeeCord, grant them on the proxy.
+- `behavior.vpn.notify-staff` (or `geo`) must be `true`.
+- Repeats of the same player within two minutes are folded into one line with `×3`.
+
+## `/cg reload` is refused
+
+The reply names the reason below the message, for example `failure-policy.vpn must be OPEN, CLOSED or OBSERVE.` Your previous settings stay active until you fix the file and reload again. A change to the cache connection needs a restart instead of a reload.
+
+## Messages show old texts or raw colour codes
+
+Texts you never changed follow the new defaults after an update; texts you wrote stay. If an old message file was rewritten, your previous file is kept as `translation/<lang>.yml.bak`. Colours and hex codes: [Messages and languages](LANGUAGES.md).
+
+## The dashboard does not show the server
+
+- `/cg cloud status` says whether the connection is on, linked and syncing, and names the last error.
+- `/cg cloud link` gives a fresh personal link (valid 24 hours).
+- The server must reach `https://api.connectionguard.net`. Some hosts block outgoing connections; ask your host to allow it.
+- The connection is off if `cloud.enabled: false`, `/cg cloud disable`, `CONNECTIONGUARD_CLOUD=false` or `-Dconnectionguard.cloud=false` is set. [Dashboard](CLOUD.md).
+
+## An update did not load
+
+The console says at start when a prepared update was not loaded. Usually the server was not restarted, another Connection Guard JAR in `plugins/` won, or your host or Docker image puts back its own copy of the plugins at start; then update there. If the console lists more than one Connection Guard file, delete all but one. [Updates](UPDATES.md).
+
+## The thin JAR does not start
+
+The optional `-thin.jar` downloads its libraries from GitHub at the first start. If the server cannot reach GitHub, the console says why and what to do. The simplest fix is the standalone `connection-guard-<version>-all.jar`, which needs no download. [Thin distribution](../CONTRIBUTING.md#thin-distribution).
+
+<a id="report-a-reproducible-issue"></a>
+
+## Ask for help
+
+Ask on [Discord](https://discord.gg/8q4HFCh2RK) or [open an issue](https://github.com/gerolndnr/connection-guard/issues). Include:
+
+- the output of `/cg doctor full`,
+- your Connection Guard, server or proxy and Java versions, and whether a proxy is in front,
+- what you expected and what happened, and `/cg explain <code> full` for a wrong decision.
+
+Remove API keys, webhook URLs, player addresses and UUIDs before you post.

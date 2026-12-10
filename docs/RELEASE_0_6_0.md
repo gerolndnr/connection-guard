@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Connection Guard 0.6.0 qualification
 
 **0.6.0 is published on GitHub, Modrinth, Hangar and Spigot at the maintainer's explicit request.**

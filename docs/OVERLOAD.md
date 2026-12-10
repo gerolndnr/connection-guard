@@ -1,6 +1,8 @@
-# Optional lookup admission protection
+[← All docs](README.md)
 
-Development feature for the next release. This protects Connection Guard's detection workload;
+# Login flood limits
+
+Optional limits on how many logins per address, per network or in total are checked in a time window. This protects Connection Guard's detection workload;
 it is not packet filtering or volumetric DDoS protection.
 
 `overload.enabled` defaults to `false`; each attempt limit defaults to `0` (disabled).

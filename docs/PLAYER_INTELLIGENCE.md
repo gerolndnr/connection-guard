@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Player Intelligence
 
 Player Intelligence is the third module next to VPN and Geo detection. VPN and Geo detection judge the connection. Player Intelligence looks at the account: when Connection Guard admits a login, it asks **Intel Cloud** for the player's report and tells your staff about anything worth checking, such as a ban in force on other networks or on public ban lists.

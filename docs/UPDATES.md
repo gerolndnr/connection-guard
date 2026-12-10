@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Updates
 
 Connection Guard tells you when a new release is out and can install it for you: `/cg update install` downloads the release, checks it against a signed release list and prepares it for your next restart. Nothing is replaced while the server runs, and nothing happens without a restart you choose.
@@ -93,38 +95,6 @@ At every start the console also says when:
 
 `/cg update rollback` prepares the JAR from `updates/previous/`. It works only when the release list says the running version can safely go back that far (for example, when no data format changed). Otherwise the command explains why not; replace the JAR yourself only if you know the older version can read your data.
 
-## For maintainers: the release list
+## For maintainers
 
-`release-index/releases.json` is the reviewed source; [`ci/release_index.py`](../ci/release_index.py) checks it in every build. The workflow **Release list** (`.github/workflows/release-index.yml`) signs it. It runs only when started on `master`, and the environment `release` asks the owner to approve each run. It:
-
-1. rebuilds every release that is new to the list from its tag and stops unless the JAR matches the published one bit for bit;
-2. downloads every listed URL and checks size, SHA-256, the version in `plugin.yml` and GitHub's own digest;
-3. refuses to change a published release's JAR, date or channel, or to drop it;
-4. adds `issued`, signs with `RELEASE_SIGNING_KEY`, checks the signature against the pinned keys, attests the rebuilt JARs and publishes `releases.json` and `releases.json.sig` to the branch `release-index`.
-
-`intel.connectionguard.net` serves that branch within a minute, and only as a pair whose signature verifies. Servers see a new list at their next check, at most 12 hours later, or at once with `/cg update check`.
-
-**Adding a release** after it is published on GitHub (and Modrinth):
-
-```bash
-python3 ci/release_index.py add 0.7.0 --severity normal
-```
-
-This fills in size, SHA-256 and URLs from the published files and leaves placeholder notes, which `check` refuses until they are written: up to six lines of at most 200 characters, in `en`, `de` and `es`. Optional: `config` (new options with their default and a note, shown at startup to servers that lack them) and `rollback_safe_to` (the oldest version `/cg update rollback` may return to). Then `python3 ci/release_index.py check`, pull request, merge, run **Release list**.
-
-| `severity` | Use for | Effect |
-|---|---|---|
-| `normal` | Features and ordinary fixes | One notice per release |
-| `recommended` | Fixes most servers should have soon | One notice, marked recommended |
-| `security` | A way around protection, or data exposed | Daily staff notice; `auto: security` prepares it |
-| `critical` | Broken logins or lost data | Daily staff notice; `auto: security` prepares it |
-
-The notice for a server covers every release it is missing, so a security release stays urgent after a normal one follows.
-
-**Withdrawing a release:** add `"withdrawn": {"reason": {"en": "…", "de": "…", "es": "…"}, "use": "0.6.2"}` to it and run **Release list**. Its entry and JAR stay, so servers can name what they run.
-
-**Betas:** version `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, published on GitHub as a pre-release, `"channel": "beta"`. Only servers with `updates.channel: beta` are offered it.
-
-**Testing against a local list:** two JVM properties point a development server at a release host on this machine: `-Dconnectionguard.updates.endpoint=http://127.0.0.1:PORT/` and, only together with it, `-Dconnectionguard.updates.trust-key=/path/to/test-key.pem`. Any other host is refused, and the console warns at every start while they are set. They cannot point a server at another machine: whoever can set JVM flags can replace the plugin file anyway.
-
-**Changing the key:** the environment `release` holds the current private key, `release-key-next` the next one, whose public key is already pinned in `core/src/main/resources/connectionguard-release-keys.pem` and in the Intel Worker (`worker/index.js` in `connection-guard-intel`). GitHub never reveals a secret again, so the key does not move: point the workflow at `release-key-next`, then pin a new next key in both places with the following release.
+How the release list is built, signed and published, and how a release is withdrawn: [Releasing](RELEASING.md#the-signed-release-list).

@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # One budget for login checks
 
 On Bukkit, BungeeCord and Velocity, `lookup.deadline-ms` is one per-login wait

@@ -1,6 +1,8 @@
-# Cache tiers and everyday joins (0.6.1)
+[← All docs](README.md)
 
-This change is built on the 0.6.1 false-positive candidate `feffbfb` and the merged competitor migrations. It is not in stable 0.6.0. It does not change the provider sequence, votes, request limits, identity checks or failure policies. The same path is used on every server; there are no benchmark host/address/environment shortcuts.
+# Cache tiers and everyday joins
+
+How the cache keeps everyday joins fast, since 0.6.1. This does not change the provider sequence, votes, request limits, identity checks or failure policies. The same path is used on every server; there are no benchmark host/address/environment shortcuts.
 
 ## Fact caches
 

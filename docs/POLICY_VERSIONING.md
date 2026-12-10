@@ -1,6 +1,8 @@
+[← All docs](README.md)
+
 # Local policy activation and rollback
 
-Included in stable `0.6.0`. Review a complete [candidate](../ci/fixtures/policy/candidate.json), use [synthetic or explicitly saved local observation replay and live shadow comparison](POLICY_REPLAY.md), and separately authorize a durable change. Neither replay nor shadow activates anything.
+Available since 0.6.0. Review a complete [candidate](../ci/fixtures/policy/candidate.json), use [synthetic or explicitly saved local observation replay and live shadow comparison](POLICY_REPLAY.md), and separately authorize a durable change. Neither replay nor shadow activates anything.
 
 ```text
 /cg policy inspect candidate

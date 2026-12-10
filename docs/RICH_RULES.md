@@ -1,6 +1,8 @@
-# Source evidence and metadata rules
+[← All docs](README.md)
 
-Available in Connection Guard 0.5.0.
+# Rules by network, country or risk
+
+Besides addresses and UUIDs, [access rules](ACCESS_RULES.md) can match what detection sources report about an address: its network (ASN), ISP or VPN operator, its type (VPN, proxy, Tor, relay, hosting), its country, or one source's risk score. For example, `/cg allow add asn:AS64500 vpn 30d School network` lets in a whole network that a service flags wrongly.
 
 Each source retains its generic verdict and its actually reported VPN, PROXY, TOR, RELAY and HOSTING observations. Missing fields remain unknown. Hosting, ASN or country alone is not evidence of abuse. The generic positive-vote threshold stays in force; additional metadata rules are explicit operator choices. No hosting, ASN or risk ban is enabled by default.
 
@@ -42,7 +44,7 @@ Examples are not recommended bans of real networks/countries. The existing allow
 
 Unknown scores stay unknown. Non-score source disagreements are CONFLICT; incomplete evidence is UNKNOWN. Unresolved rules follow the scope's failure policy: OPEN/OBSERVE permits, CLOSED temporarily refuses verification. Global OBSERVE suppresses all access denials. Metadata denials use a generic rejection without the private reason and do not automatically execute punishment commands or webhooks.
 
-`/cg explain <literal IP> full` displays individual fields/status/failure/duration, cache age, matched rule and up to 20 metadata evaluations per scope. This explicit lookup may spend quota. It does not authenticate a player's UUID, apply their permission context or yet replay the entire country/punishment policy. Full simulation and policy activation remain part of the subsequent differentiation package.
+`/cg explain <literal IP> full` displays individual fields/status/failure/duration, cache age, matched rule and up to 20 metadata evaluations per scope. This explicit lookup may spend quota. It does not authenticate a player's UUID or apply their permission context. To test a whole policy against saved cases, use [policy replay](POLICY_REPLAY.md).
 
 ## General REST metadata
 

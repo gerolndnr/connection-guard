@@ -1,50 +1,77 @@
-# Set up Connection Guard
+# Connection Guard documentation
 
-[Lookup profiles — 0.6.1](LOOKUP_PROFILES.md): explicit local-only checks, a shared daily API cap and observation overlays, with source/privacy limits.
+These pages describe **Connection Guard 0.7.0**, the current release. What changed in each version is in the [changelog](../CHANGELOG.md).
 
-> Released in **0.6.0**: [provider resilience and migration](PROVIDER_RESILIENCE.md) documents the published defaults. New installations use **ENFORCE** and can deny VPN/proxy/Tor evidence and Blackbox aggregate listings immediately; Geo and ip-check.net start disabled. Existing mode, keys and provider choices remain. The maintainer approved publication before the full competitive benchmark, which remains pending; no comparative detection, false-positive or burst-coverage claim is made.
+New here? Start with the guide for your server. It takes you from download to the first test with a VPN:
 
-
-[Connection Guard website](https://connectionguard.net) · [Download and docs](https://connectionguard.net/download).
-
-Choose the software that receives the player's connection:
-
-| Setup | Start here |
+| Your server | Guide |
 | --- | --- |
-| Standalone Spigot or compatible server | [Spigot quickstart](quickstarts/SPIGOT.md) |
-| BungeeCord network | [BungeeCord quickstart](quickstarts/BUNGEECORD.md) |
-| Velocity network | [Velocity quickstart](quickstarts/VELOCITY.md) |
+| Paper, Spigot or Folia server | [Install on Paper and Spigot](quickstarts/SPIGOT.md) |
+| Velocity proxy network | [Install on Velocity](quickstarts/VELOCITY.md) |
+| BungeeCord or Waterfall proxy network | [Install on BungeeCord](quickstarts/BUNGEECORD.md) |
 
-For a proxy network, begin at the proxy and verify that it sees the actual client IP. Installing checks on every backend can produce duplicate lookups or checks against a proxy address. Review forwarding and backend access instead of trusting an arbitrary forwarded IP.
+On a proxy network, install Connection Guard on the proxy only, not on the servers behind it.
 
-After installation:
+## Everyday use
 
-- [Evaluate notifications and country rules](CONFIGURATION.md).
-- [Choose providers and understand free quotas](PROVIDERS.md).
-- [Investigate flagged players and permission exemptions](TROUBLESHOOTING.md).
-- [Understand provider outages and caching](PROVIDER_FAILURES.md).
-- [Understand Cloud data and anonymous error reporting](PRIVACY.md).
+- [Commands and permissions](COMMANDS.md): every `/cg` command, who may use it, and the notification permissions for staff.
+- [A player was refused: find out why](TROUBLESHOOTING.md): the kick code, `/cg explain`, and fixes for common problems.
+- [Allow, block or exempt a player or network](ACCESS_RULES.md) with `/cg allow`, `/cg deny` and `/cg exempt`.
+- [Updates](UPDATES.md): how new versions are announced and installed with `/cg update`.
 
-## New in 0.5.0
+## Decide what happens
 
-[Optional Cloud dashboard](CLOUD.md), [managed access rules](ACCESS_RULES.md), [source-specific rules](RICH_RULES.md), [local lists and MMDB](LOCAL_DATA.md), [provider operations](OPERATIONS.md), [IPQualityScore](IPQUALITYSCORE.md), [German and Spanish messages](LANGUAGES.md), [rich webhooks](WEBHOOKS.md) and [Player Intelligence](PLAYER_INTELLIGENCE.md) are part of this release. Optional admission/provider/observer integrations and separate addons retain their documented selection and licensing requirements.
+- [Your policy](CONFIGURATION.md): observe or enforce, what happens on a hit (refuse, notify, command, webhook), country rules and exemptions.
+- [Detection services](PROVIDERS.md): which services check an address, in what order, their limits and terms, and your own custom service.
+- [When a service does not answer](PROVIDER_FAILURES.md): UNKNOWN results, the failure policy and caching.
+- [Rules by network, country or risk](RICH_RULES.md): `asn:`, `operator:`, `country:`, `type:` and score selectors.
+- [Messages, languages and colours](LANGUAGES.md): kick screens and staff lines in English, German, Spanish or your own words.
+- [Discord webhooks](WEBHOOKS.md): post refusals to a channel.
 
-[bStats platform statistics and opt-out](BSTATS.md) explains the separate reporting settings and the Velocity initialization correction after 0.5.0.
+## Dashboard and shared data
 
-[Local policy replay, explicit local observation capture and shadow comparison](POLICY_REPLAY.md) compare synthetic cases or existing final login facts with a complete candidate without activating it. Capture is off by default, local-only and limited to 32 cases/seven-day retention; literal-rule replay requires the explicitly selected local identities mode.
+- [Dashboard](CLOUD.md): the free web dashboard at app.connectionguard.net, how to link a server and how to turn it off.
+- [Player Intelligence](PLAYER_INTELLIGENCE.md): warnings about players banned on other networks, for linked servers.
+- [Connection Guard Intel and your own lists](LOCAL_DATA.md): the built-in signed VPN, Tor, relay and hosting lists, and lists or MMDB files you add.
 
-[Local version activation and rollback](POLICY_VERSIONING.md) add separately authorized durable transitions and explicit local/dashboard ownership. These tools are included in 0.6.0; historical native evidence remains bound to its original artifact, and full competitive qualification of 0.6.0 remains pending.
+## Data and privacy
 
-## Validation scope
+- [What is sent, and to whom](PRIVACY.md): every data flow, its purpose and its off switch.
+- [bStats](BSTATS.md): anonymous usage statistics and how to opt out.
 
-[0.6.0 release qualification](RELEASE_0_6_0.md) binds the final package to its checks and selected native platform builds. Earlier [identity/permission](PERMISSION_VALIDATION.md) and [native challenge](NATIVE_CHALLENGE.md) evidence remains tied to its recorded source and JAR. Verified temporary challenge grants and account-wide persistent budgets remain future work; policy replay/rollback are included with their documented boundaries. A dashboard time-limited operator rule is not a verified challenge grant.
+## Switch from another plugin
 
-[Comparative benchmark suite](../benchmarks/README.md) provides reproducible controlled checks against exact competitor artifacts, visible qualification gaps and a measured improvement backlog. Controlled fixtures do not establish real-world VPN detection or false-positive rates.
+- [Migrate from FoxGate, ProxyShield, VPNGuard, KauriVPN or AdvancedAntiVPN](MIGRATIONS.md): preview, review and apply their settings and rules.
+
+## Larger networks and fine-tuning
+
+- [Lookup limits and diagnosis](OPERATIONS.md): timeouts, workers, join waves, provider budgets and identity checks.
+- [Lookup profiles and a daily API cap](LOOKUP_PROFILES.md): local-only checks or a shared daily limit.
+- [Login flood limits](OVERLOAD.md): per address, per network and global limits.
+- [Redis for several servers](NETWORK_CACHE.md): share lookup answers across a network.
+- [IPQualityScore](IPQUALITYSCORE.md): the optional paid-key service.
+- [Proxy forwarding, Floodgate and identity](NATIVE_IDENTITY.md): when a UUID can be trusted.
+- [Test a policy before it applies](POLICY_REPLAY.md), then [activate and roll it back](POLICY_VERSIONING.md).
+
+## For developers
+
+- [Admission hooks and punishment feeds](ADMISSION_API.md)
+- [Provider API v1](PROVIDER_API_V1.md): add a detection source from another plugin.
+- [Decision observers v1](DECISION_OBSERVERS_V1.md): receive each decision in your addon.
+- [LibertyBans addon](../adapters/libertybans/README.md)
+- [Build from source, thin distribution](../CONTRIBUTING.md)
+
+## Background: how it is built and tested
+
+For the curious and for audits; you don't need these pages to run Connection Guard.
+
+- [Provider failover in detail](PROVIDER_RESILIENCE.md) · [Cache tiers](PERFORMANCE.md) · [One budget per login](LOGIN_CHECK_BUDGET.md) · [Lookup runtime lifecycle](LOOKUP_LIFECYCLE.md) · [Platform schedulers](PLATFORM_TASKS.md)
+- [Permission and identity evidence](PERMISSION_VALIDATION.md) · [Native challenge addon (experimental)](NATIVE_CHALLENGE.md)
+- [How releases are made](RELEASING.md) · [Release qualification](RELEASE_QUALIFICATION.md) · release records [0.6.1](RELEASE_0_6_1.md), [0.6.0](RELEASE_0_6_0.md), [0.5.1](RELEASE_0_5_1.md), [0.5.0](RELEASE_0_5_0.md)
+- [Benchmark suite](../benchmarks/README.md) and the public [benchmark results](https://connectionguard.net/benchmark)
 
 ## Help
 
-Use [GitHub issues](https://github.com/gerolndnr/connection-guard/issues) or [Discord](https://discord.gg/8q4HFCh2RK). Include plugin, server/proxy and Java versions, reproduction steps and sanitized settings. Remove secrets and personal connection data.
+Ask on [Discord](https://discord.gg/8q4HFCh2RK) or [open an issue](https://github.com/gerolndnr/connection-guard/issues). Include the output of `/cg doctor full`, your plugin, platform and Java versions, and what you expected. Remove API keys, webhook URLs and player addresses first.
 
-- [Migrate from FoxGate, ProxyShield, VPNGuard, KauriVPN or AdvancedAntiVPN](MIGRATIONS.md): automatic discovery, reviewed imports, backups and semantic differences.
-
-- [Cache tiers and performance qualification](PERFORMANCE.md): 0.6.1, startup status, persistence and evidence limits.
+Guides on the website: [Block VPNs](https://connectionguard.net/guides/block-vpn-minecraft-server) · [Block countries](https://connectionguard.net/guides/block-countries-minecraft-server) · [IP forwarding](https://connectionguard.net/guides/minecraft-ip-forwarding).

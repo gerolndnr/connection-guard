@@ -1,4 +1,8 @@
-# General provider failover and offline protection (0.6.0)
+[← All docs](README.md)
+
+# Provider failover in detail
+
+Background for [Detection services](PROVIDERS.md): exact response handling per service, the history of the defaults since 0.6.0 and the test evidence. The current defaults are on that page; sections below name the version they were written for.
 
 ## 0.6.1 defaults and confirmation
 
@@ -285,17 +289,7 @@ this one. The owner's temporary warm-latency waiver remains separate.
 
 ## Connection Guard Intel — 0.6.0
 
-Fresh installations select the built-in signed local Intel bundle before VPN APIs;
-existing installations must opt in. Daily background HTTPS downloads contact
-https://intel.connectionguard.net/ without transmitting player IPs, UUIDs or names.
-All four lists activate together after ECDSA P-256 signature, size and SHA-256
-verification. Missing/unlisted/stale data is UNKNOWN (default72h); VPN/TOR blocks,
-RELAY (Cloudflare WARP, iCloud Private Relay) and HOSTING count as VPN by default (`relay: VPN`, `hosting: BLOCK`); `relay: ALLOW` and `hosting: REVIEW` restore the earlier behaviour.
-Endpoint/key are bundled and cannot be managed remotely. See
-[local setup, precedence, attribution and test boundaries](LOCAL_DATA.md#built-in-connection-guard-intel-060).
-Cloud source `connectionguard-intel` uses the coordinated optional source fields
-`types` and `data_as_of`; unknown values are omitted. These features are included in 0.6.0.
-The full competitive benchmark of the published artifact remains pending.
+Intel's lists, settings and verification are described in [Connection Guard Intel and your own lists](LOCAL_DATA.md#connection-guard-intel).
 
 ## Historical new-install decisions (0.6.0)
 
