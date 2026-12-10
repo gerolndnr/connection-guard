@@ -12,17 +12,16 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,7 +34,7 @@ class PlayerIntelUploadsTest {
     private static final String VALUE = "eyJ0aW1lc3RhbXAiOjE3OTMwMDAwMDAwMDB9", SIGNATURE = "c2lnbmF0dXJl";
     private static final String TAKES_ALL = "{\"accepted\":0,\"rejected\":0,\"enabled\":true,\"accept_kinds\":[\"login_observation\",\"punishment\",\"punishment_revoked\"],\"retry_in\":null}";
     private static final long NOW = 1_793_000_000_000L;
-    @TempDir Path dir;
+    private final Logger log = Logger.getAnonymousLogger();
     private final AtomicLong now = new AtomicLong(NOW);
     private FakeSink sink;
     private long flushBefore, followUpBefore;
@@ -66,7 +65,7 @@ class PlayerIntelUploadsTest {
         PlayerIntelUploads.followUpMillis = TimeUnit.HOURS.toMillis(1);
         PlayerIntelUploads.clock = now::get;
         sink = new FakeSink();
-        PlayerIntelUploads.start(sink, true, dir, Logger.getLogger("test"));
+        PlayerIntelUploads.start(sink, true, log);
     }
 
     @AfterEach void stop() {
@@ -107,6 +106,12 @@ class PlayerIntelUploadsTest {
     }
 
     @Test void theFirstRequestIsAProbeWithoutPlayerData() {
+        List<String> logged = new ArrayList<>();
+        log.addHandler(new Handler() {
+            @Override public void publish(LogRecord record) { logged.add(record.getMessage()); }
+            @Override public void flush() { }
+            @Override public void close() { }
+        });
         loginAndJoin(PLAYER, "Example_Player", "198.51.100.23");
         assertEquals(1, runtime().queuedForTest(), "kept in memory until Intel Cloud said what it takes");
         runtime().tick();
@@ -122,7 +127,7 @@ class PlayerIntelUploadsTest {
         JsonObject login = sink.last().getAsJsonArray("items").get(0).getAsJsonObject();
         assertNotEquals(probe.get("batch_id"), sink.last().get("batch_id"));
         assertEquals(0, runtime().queuedForTest());
-        assertTrue(Files.exists(dir.resolve(PlayerIntelUploads.NOTICE_MARKER)), "one console notice once contributions are active");
+        assertTrue(logged.isEmpty(), "activating Player Intelligence contributions is quiet");
         assertEquals("login_observation", login.get("kind").getAsString());
         assertEquals(PLAYER.toString(), login.get("uuid").getAsString());
         assertEquals("Example_Player", login.get("name").getAsString());
@@ -238,7 +243,6 @@ class PlayerIntelUploadsTest {
         runtime().tick();
         assertEquals("opted_out", runtime().pausedForTest());
         assertEquals(0, runtime().queuedForTest());
-        assertFalse(Files.exists(dir.resolve(PlayerIntelUploads.NOTICE_MARKER)));
         loginAndJoin(PLAYER, "Example_Player", "198.51.100.23");
         assertFalse(PunishmentFeeds.issued("litebans", "bans:1", PLAYER, PunishmentRecord.Type.BAN, "x", NOW, 0, false));
         assertEquals(0, runtime().queuedForTest());

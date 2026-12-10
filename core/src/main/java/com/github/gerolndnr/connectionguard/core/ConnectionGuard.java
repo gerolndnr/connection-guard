@@ -164,6 +164,7 @@ public class ConnectionGuard {
     private static long hedgeMillis;
     private static volatile com.github.gerolndnr.connectionguard.core.local.TorExitList tor;
     public static String torStatus() { return tor == null ? "Tor local layer unavailable" : tor.describe(); }
+    public static boolean torLayer() { return tor != null; }
     public static void startTorRefresh() { if (tor != null) tor.start(); }
     private static final UncheckedVpnAdmissions uncheckedVpnAdmissions = new UncheckedVpnAdmissions();
     public static UncheckedVpnAdmissions uncheckedVpnAdmissions() { return uncheckedVpnAdmissions; }

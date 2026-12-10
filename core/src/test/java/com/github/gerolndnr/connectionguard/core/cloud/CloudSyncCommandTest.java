@@ -35,8 +35,9 @@ class CloudSyncCommandTest {
     private volatile CountDownLatch entered, release;
 
     @BeforeEach void before() throws Exception {
+        CloudSync.newInstallDelaySeconds = 3600; // tests drive every sync themselves
         CloudSync.stop(); CloudSync.resetManualSyncForTest(); CloudSync.resetErrorReportsForTest();
-        CloudSync.setNoticeConsole(null); CloudSync.setReloadHook(null); DecisionObservers.closeAll();
+        CloudSync.setConsole(null); CloudSync.setReloadHook(null); DecisionObservers.closeAll();
         ConnectionGuard.applySettings(GuardSettings.defaults());
         server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         handlers = Executors.newCachedThreadPool(); server.setExecutor(handlers);
@@ -57,6 +58,7 @@ class CloudSyncCommandTest {
         response = linked("null",60);
     }
     @AfterEach void after() throws Exception {
+        CloudSync.newInstallDelaySeconds = 1;
         CloudSync.stop(); if (release != null) release.countDown();
         CloudSync.setReloadHook(null);server.stop(0);handlers.shutdownNow();
         assertTrue(handlers.awaitTermination(3,TimeUnit.SECONDS));DecisionObservers.closeAll();CloudSync.resetManualSyncForTest();

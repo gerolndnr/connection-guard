@@ -129,14 +129,12 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
         ConnectionGuard.startCoverageReporting();
         // Optional dashboard link: background only, never on the login path.
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setReloadHook(this::reloadAllConfigs);
-        com.github.gerolndnr.connectionguard.core.cloud.CloudSync.setNoticeConsole(notice -> platformTasks.global(() -> {
-            if (!com.github.gerolndnr.connectionguard.core.cloud.CloudSync.noticeCurrent(notice)) return;
-            java.util.List<String> lines = notice.consoleLines();
-            for (int i = 0; i < lines.size(); i++) {
-                String color = i == 1 ? "\u00a7b\u00a7l" : i == 3 ? "\u00a7a\u00a7l" : i == 4 ? "\u00a7a\u00a7n" : "\u00a77";
-                org.bukkit.Bukkit.getConsoleSender().sendMessage(color + lines.get(i) + "\u00a7r");
-            }
-        }));
+        // The console's first impression: one block on a new installation, one status line afterwards.
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.begin(
+                com.github.gerolndnr.connectionguard.core.startup.StartupConsole.Facts.of(getDescription().getVersion(), !existingInstallation, draft),
+                ConnectionGuard.getMessages(), lines -> platformTasks.global(() -> {
+                    for (com.github.gerolndnr.connectionguard.core.startup.ConsoleLine line : lines) org.bukkit.Bukkit.getConsoleSender().sendMessage(line.legacy());
+                }));
         com.github.gerolndnr.connectionguard.core.cloud.CloudSync.start(getDataFolder().toPath(), path -> getConfig().get(path, null), com.github.gerolndnr.connectionguard.api.v1.DecisionObservation.Platform.BUKKIT,
                 getServer().getName() + " " + getServer().getVersion(), getDescription().getVersion(), getLogger());
 
@@ -154,10 +152,13 @@ public class ConnectionGuardSpigotPlugin extends JavaPlugin {
 
 
         metrics = new PlatformMetrics(this, platformTasks, 22911);
+        // Runs on the first tick, after the server's own "Done": the block is the last thing an operator sees.
+        platformTasks.global(com.github.gerolndnr.connectionguard.core.startup.StartupConsole::ready);
     }
 
     @Override
     public void onDisable() {
+        com.github.gerolndnr.connectionguard.core.startup.StartupConsole.shutdown();
         if (metrics != null) metrics.close();
         if (platformTasks != null) platformTasks.close();
         com.github.gerolndnr.connectionguard.spigot.listener.BanPluginListeners.uninstall();

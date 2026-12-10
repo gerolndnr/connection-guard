@@ -7,9 +7,6 @@ import com.github.gerolndnr.connectionguard.core.player.connectors.ProfileTextur
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
@@ -24,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class BanPluginConnectorsTest {
     private static final UUID PLAYER = UUID.fromString("4b1c7d6e-2f3a-4c5b-9d8e-7f6a5b4c3d2e");
     private static final long NOW = System.currentTimeMillis();
-    @TempDir Path dir;
     private PlayerIntelUploadsTest.FakeSink sink;
     private long flushBefore, followUpBefore;
 
@@ -33,7 +29,7 @@ class BanPluginConnectorsTest {
         PlayerIntelUploads.flushMillis = TimeUnit.HOURS.toMillis(1);
         PlayerIntelUploads.followUpMillis = TimeUnit.HOURS.toMillis(1);
         sink = new PlayerIntelUploadsTest.FakeSink();
-        PlayerIntelUploads.start(sink, true, dir, Logger.getLogger("test"));
+        PlayerIntelUploads.start(sink, true, Logger.getLogger("test"));
         PlayerIntelUploads.runtimeForTest().tick(); // probe: everything is taken
     }
 

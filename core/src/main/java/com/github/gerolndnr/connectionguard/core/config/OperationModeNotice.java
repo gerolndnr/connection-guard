@@ -15,8 +15,9 @@ public final class OperationModeNotice {
             Files.write(marker, (observe ? "OBSERVE\n" : "ENFORCE\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (FileAlreadyExistsException alreadyShown) { return; }
         catch (IOException unavailable) { logger.warning("Could not persist the operation-mode notice; check plugin directory permissions."); return; }
-        logger.warning(existingInstallation ? "Connection Guard upgrade: your " + (observe ? "OBSERVE" : "ENFORCE")
-                + " mode is unchanged. New installations use ENFORCE. ProxyCheck/zowi hosting-only facts are review evidence; Blackbox listing may also cover hosting/cloud. Inspect /cg doctor."
-                : "Connection Guard new installation: ENFORCE blocks VPN/proxy/Tor evidence and Blackbox aggregate listings (including hosting/cloud). ProxyCheck/zowi hosting-only facts are reviewed. Staff can grant an exception with /cg allow; inspect /cg doctor.");
+        // A new installation's mode is part of the startup console block (StartupConsole); only upgrades need a word here.
+        if (!existingInstallation) return;
+        logger.warning("Connection Guard upgrade: your " + (observe ? "OBSERVE" : "ENFORCE")
+                + " mode is unchanged. New installations use ENFORCE. ProxyCheck/zowi hosting-only facts are review evidence; Blackbox listing may also cover hosting/cloud. Inspect /cg doctor.");
     }
 }

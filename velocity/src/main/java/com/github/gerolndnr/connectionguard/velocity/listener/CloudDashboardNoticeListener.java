@@ -21,7 +21,7 @@ public final class CloudDashboardNoticeListener {
             if (CloudSync.awaitingLinkState() && retry < 15) { later(player, retry + 1); return; }
             CloudSync.takeJoinNotice(player.getUniqueId(), true, false).ifPresent(notice -> {
                 player.sendMessage(Component.text("[Connection Guard] ", NamedTextColor.AQUA).append(Component.text(notice.description, NamedTextColor.WHITE)));
-                player.sendMessage(Component.text("[ " + notice.action + " ]", NamedTextColor.GREEN, TextDecoration.BOLD, TextDecoration.UNDERLINED)
+                player.sendMessage(Component.text("[ " + notice.action + " ]", NamedTextColor.AQUA, TextDecoration.BOLD, TextDecoration.UNDERLINED)
                         .clickEvent(ClickEvent.openUrl(notice.url)).hoverEvent(HoverEvent.showText(Component.text(notice.hover))));
                 player.sendMessage(Component.text(notice.help, NamedTextColor.GRAY));
             });

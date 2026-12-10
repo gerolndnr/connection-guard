@@ -25,6 +25,8 @@ import java.util.logging.Logger;
 public final class CloudSync {
     static final int MAX_EVENTS_PER_SYNC = 500;
     private static final long MIN_DELAY = 5, MAX_DELAY = 3600, FIRST_DELAY = 10;
+    /** A new installation registers this soon, so its personal link is ready while the server finishes starting. */
+    static volatile long newInstallDelaySeconds = 1;
     private static volatile CloudSync current;
     /** The connection probe's counts (Velocity), sent with the network signals; null on other platforms. */
     private static volatile com.github.gerolndnr.connectionguard.core.probe.ProbeCounts probeCounts;
@@ -38,8 +40,9 @@ public final class CloudSync {
     private static DecisionObservation.Platform lastPlatform;
     private static String lastPlatformVersion, lastPluginVersion;
     private static Logger lastLog;
-    private static volatile java.util.function.Consumer<CloudLinkNotice> noticeConsole;
-    public static void setNoticeConsole(java.util.function.Consumer<CloudLinkNotice> renderer) { noticeConsole = renderer; }
+    private static volatile CloudConsole console;
+    /** The platform's console presentation; without one, CloudSync logs plain lines. */
+    public static void setConsole(CloudConsole presentation) { console = presentation; }
     /** The platform's own reload (/cg reload): re-reads config.yml, layers the managed values, validates, swaps. */
     private static volatile Runnable reloadHook;
     private static final ThreadLocal<CloudSync> applying = new ThreadLocal<>();
@@ -117,7 +120,8 @@ public final class CloudSync {
                 try { next = CloudSettings.read(config, Files.exists(disabledMarker(dataDir))); }
                 catch (IllegalArgumentException invalid) {
                     stopLocked(); lastSettings = null; PluginErrorReports.configure(false);
-                    log.warning("Connection Guard Cloud stays off: invalid settings (values redacted)."); return;
+                    log.warning("Connection Guard Cloud stays off: invalid settings (values redacted).");
+                    announceOff("invalid cloud settings"); return;
                 }
                 lastSettings = next;
                 PluginErrorReports.configure(next.errorReports && !errorsUnsupported);
@@ -133,11 +137,10 @@ public final class CloudSync {
                         if (!current.contributing() && current.pending != null) { current.pending.remove("signals"); current.pending.remove("probe"); }
                     }
                     current.errorReportNotice();
-                    current.signalsNotice();
                     return;
                 }
                 stopLocked();
-                if (!next.enabled) return;
+                if (!next.enabled) { announceOff(next.disabledBy); return; }
                 if (worker != null && worker.isShutdown() && !worker.isTerminated()) {
                     log.warning("Connection Guard Cloud stays off while its previous worker terminates; retry /cg reload."); return;
                 }
@@ -183,8 +186,14 @@ public final class CloudSync {
         if (sync.scheduled != null) sync.scheduled.cancel(true);
         sync.client.close();
     }
+    private static void announceOff(String reason) {
+        CloudConsole presentation = console;
+        if (presentation == null) return;
+        try { presentation.off(reason); }
+        catch (RuntimeException | LinkageError unavailable) { PluginErrorReports.record(unavailable, PluginErrorReports.Context.OTHER); }
+    }
     public static void shutdown() {
-        noticeConsole = null;
+        console = null;
         synchronized (ConnectionGuard.class) {
             synchronized (CloudSync.class) {
                 stopLocked();
@@ -233,13 +242,31 @@ public final class CloudSync {
         // A fresh anonymous installation is known unlinked before the first background request.
         // Existing identities and automatic network-token installs await the API's actual state.
         linkStateKnown = credentials == null && settings.networkToken.isEmpty();
-        if (linkStateKnown) showConsoleNotice();
+        // The console shows the link only once it carries this server's code; a bare dashboard address helps nobody.
+        CloudConsole presentation = console;
+        boolean privacyDue = !Files.exists(dir.resolve("notice-v1"));
+        if (presentation != null) {
+            try { presentation.on(settings.endpoint.getHost(), privacyDue, errorReportsEnabled); }
+            catch (RuntimeException | LinkageError unavailable) { presentation = null; PluginErrorReports.record(unavailable, PluginErrorReports.Context.OTHER); }
+        }
+        if (presentation != null && privacyDue) {
+            // The console's first block carries both disclosures; record them as shown.
+            markShown("notice-v1");
+            if (errorReportsEnabled) markShown("error-reports-notice-v1");
+        }
         firstRunNotice();
         errorReportNotice();
-        signalsNotice();
-        com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.start(new IntelCloudContributionSink(), settings.contributePlayerIntel, dir, log);
+        com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.start(new IntelCloudContributionSink(), settings.contributePlayerIntel, log);
         DecisionObservers.setInternal(recorder);
-        schedule(FIRST_DELAY + new Random().nextInt(10));
+        // A new installation registers at once so its personal link is ready while the server finishes starting.
+        // Known identities keep the spread-out first sync.
+        if (newIdentity) scheduleFirst(newInstallDelaySeconds);
+        else schedule(FIRST_DELAY + new Random().nextInt(10));
+    }
+
+    private void markShown(String name) {
+        try { Files.createDirectories(dir); Files.write(dir.resolve(name), new byte[0]); }
+        catch (IOException unwritable) { /* shown again next start */ }
     }
 
     private void firstRunNotice() {
@@ -263,21 +290,13 @@ public final class CloudSync {
     /** New links default on; existing links require an explicit choice (Gero, 25 Oct 2026). */
     private boolean contributing() { return signalsEnabled && claimed && (!signalsAutomatic || signalDefaults.enabled()); }
 
-    private void signalsNotice() {
-        if (!contributing()) return;
-        Path marker = dir.resolve("signals-notice-v1");
-        if (Files.exists(marker)) return;
-        log.info("Connection Guard shares network signals with Connection Guard Intel: per IPv4 /24 or IPv6 /48 prefix, counts of logins, accounts, VPN results, refusals, bans and allowances. Never a full address, account, name or rule. They help detect shared proxy exits for every server. Set cloud.contribute-signals: false to turn them off. Privacy: https://connectionguard.net/privacy#network-signals");
-        if (probeCounts != null) log.info("On Velocity this includes connection-probe counts: how often each measured connection trait (segment size, ping gap, client brand and similar) occurred on logins judged VPN, hosting or clean. Counts only, never a single login.");
-        try { Files.createDirectories(dir); Files.write(marker, new byte[0]); }
-        catch (IOException unreadable) { PluginErrorReports.record(unreadable, PluginErrorReports.Context.STARTUP); }
-    }
-
-    private void schedule(long seconds) {
+    private void schedule(long seconds) { scheduleFirst(Math.max(MIN_DELAY, Math.min(MAX_DELAY, seconds))); }
+    /** Only the very first registration of a new installation may run sooner than MIN_DELAY. */
+    private void scheduleFirst(long seconds) {
         synchronized (CloudSync.class) {
             if (!active() || worker == null || worker.isShutdown() || manualRequest != null) return;
             if (scheduled != null) scheduled.cancel(false);
-            try { scheduled = worker.schedule(this::tick, Math.max(MIN_DELAY, Math.min(MAX_DELAY, seconds)), TimeUnit.SECONDS); }
+            try { scheduled = worker.schedule(this::tick, seconds, TimeUnit.SECONDS); }
             catch (RejectedExecutionException stopped) { /* shutting down */ }
         }
     }
@@ -549,47 +568,53 @@ public final class CloudSync {
             java.net.URI link = CloudSettings.endpoint(url);
             if (code == null || !link.getPath().endsWith("/link/" + code) || url.length() > 512) throw new IllegalArgumentException("Invalid cloud reply.");
         }
-        if (nowClaimed && !claimed) log.info("Connection Guard Cloud: linked to " + (networkName == null ? "your network" : "\"" + networkName + "\"") + ".");
+        boolean justLinked = linkStateKnown && !claimed && nowClaimed;
+        boolean announceLinked = nowClaimed && !claimed;
         boolean changed = !Objects.equals(url, linkUrl);
         boolean linkChanged = claimed != nowClaimed;
         signalDefaults.observe(nowClaimed, newIdentity, linkStateKnown && !claimed && nowClaimed);
         claimed = nowClaimed; linkCode = code; linkUrl = url;
         linkStateKnown = true;
+        if (announceLinked) announceLinked(justLinked);
         if (linkChanged) {
             // Linking starts the first signal window; unlinking drops the open one and any unsent one.
             recorder.contributeSignals(contributing());
             if (!nowClaimed) synchronized (pendingLock) { if (pending != null) { pending.remove("signals"); pending.remove("probe"); } }
             // Player Intelligence contributions collected while linked never leave after an unlink.
             if (!nowClaimed) com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.unlinked();
-            signalsNotice();
         }
         if (!nowClaimed && url != null && changed) showConsoleNotice();
     }
 
-    private void showConsoleNotice() {
-        CloudLinkNotice notice = new CloudLinkNotice(this, linkUrl, "console");
-        java.util.function.Consumer<CloudLinkNotice> renderer = noticeConsole;
-        if (renderer != null) {
-            try { renderer.accept(notice); return; }
+    private void announceLinked(boolean justLinked) {
+        CloudConsole presentation = console;
+        if (presentation != null) {
+            try { presentation.linked(networkName, justLinked); return; }
             catch (RuntimeException | LinkageError unavailable) { PluginErrorReports.record(unavailable, PluginErrorReports.Context.OTHER); }
         }
-        for (String line : notice.consoleLines()) log.info(line);
+        log.info("Connection Guard Cloud: linked to " + (networkName == null ? "your network" : "\"" + networkName + "\"") + ".");
     }
-    public static synchronized boolean noticeCurrent(CloudLinkNotice notice) {
-        CloudSync sync = current;
-        return notice != null && sync != null && sync == notice.owner && sync.active() && sync.linkStateKnown
-                && !sync.claimed && Objects.equals(sync.linkUrl, notice.rawUrl);
+
+    private void showConsoleNotice() {
+        String url = CloudLinkNotice.sourced(linkUrl, "console");
+        CloudConsole presentation = console;
+        if (presentation != null) {
+            try { presentation.link(url); return; }
+            catch (RuntimeException | LinkageError unavailable) { PluginErrorReports.record(unavailable, PluginErrorReports.Context.OTHER); }
+        }
+        log.info(ConnectionGuard.getMessages().text("startup.link-line", url));
     }
     public static synchronized boolean awaitingLinkState() { return current != null && !current.linkStateKnown; }
     /** Called only after join, with permissions and connection state checked by the native adapter. */
     public static synchronized Optional<CloudLinkNotice> takeJoinNotice(UUID uuid, boolean authorized, boolean proxyBackend) {
         CloudSync sync = current;
-        if (!authorized || proxyBackend || sync == null || !sync.active() || !sync.linkStateKnown || sync.claimed || !sync.joinNotices.reserve(uuid))
+        if (!authorized || proxyBackend || sync == null || !sync.active() || !sync.linkStateKnown || sync.claimed || sync.linkUrl == null
+                || !sync.joinNotices.reserve(uuid))
             return Optional.empty();
         // Persist on the background worker. Never do filesystem/network I/O in the player callback.
         try { worker.execute(sync::saveJoinNotices); }
         catch (RejectedExecutionException retired) { /* A clean stop also flushes local suppression. */ }
-        return Optional.of(new CloudLinkNotice(sync, sync.linkUrl, "join"));
+        return Optional.of(new CloudLinkNotice(sync.linkUrl, "join"));
     }
     private void saveJoinNotices() {
         try { joinNotices.save(); }
