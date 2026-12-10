@@ -64,17 +64,38 @@ class BasicCommandsTest {
     }
     @Test void suggestionsFollowPermissionsAndArguments() {
         Collection<String> online = Arrays.asList("Steve", "Alex");
-        List<String> names = OperationsCommands.suggest(new String[]{""}, permission -> true, online);
+        Collection<String> ids = Collections.singletonList("8667ba71-b85a-4004-af54-457a9734eed7");
+        List<String> names = OperationsCommands.suggest(new String[]{""}, permission -> true, online, ids);
         assertTrue(names.containsAll(Arrays.asList("explain", "doctor", "clear", "help")));
         assertFalse(names.contains("info"));
-        assertEquals(Collections.singletonList("stats"), OperationsCommands.suggest(new String[]{"st"}, only("stats", "explain"), online));
-        assertTrue(OperationsCommands.suggest(new String[]{"stats"}, permission -> false, online).isEmpty());
-        assertEquals(Arrays.asList("all", "Alex"), OperationsCommands.suggest(new String[]{"clear", "a"}, permission -> true, online));
-        assertEquals(Collections.singletonList("full"), OperationsCommands.suggest(new String[]{"doctor", ""}, permission -> true, online));
-        assertEquals(Arrays.asList("add", "list", "remove"), OperationsCommands.suggest(new String[]{"deny", ""}, permission -> true, online));
-        assertEquals(Collections.singletonList("Steve"), OperationsCommands.suggest(new String[]{"allow", "add", "s"}, permission -> true, online));
-        assertEquals(Arrays.asList("vpn", "geo", "all"), OperationsCommands.suggest(new String[]{"allow", "add", "Steve", ""}, permission -> true, online));
-        assertTrue(OperationsCommands.suggest(new String[]{"allow", "add", "Steve", "vpn", ""}, permission -> true, online).contains("7d"));
-        assertTrue(OperationsCommands.suggest(new String[]{"deny", ""}, only("allow"), online).isEmpty());
+        assertEquals(Collections.singletonList("stats"), OperationsCommands.suggest(new String[]{"st"}, only("stats", "explain"), online, ids));
+        assertTrue(OperationsCommands.suggest(new String[]{"stats"}, permission -> false, online, ids).isEmpty());
+        assertEquals(Arrays.asList("all", "Alex"), OperationsCommands.suggest(new String[]{"clear", "a"}, permission -> true, online, ids));
+        assertEquals(Collections.singletonList("full"), OperationsCommands.suggest(new String[]{"doctor", ""}, permission -> true, online, ids));
+        assertEquals(Arrays.asList("add", "list", "remove"), OperationsCommands.suggest(new String[]{"deny", ""}, permission -> true, online, ids));
+        assertEquals(Arrays.asList("vpn", "geo", "all"), OperationsCommands.suggest(new String[]{"allow", "add", "asn:15169", ""}, permission -> true, online, ids));
+        assertTrue(OperationsCommands.suggest(new String[]{"allow", "add", "asn:15169", "vpn", ""}, permission -> true, online, ids).contains("7d"));
+        assertTrue(OperationsCommands.suggest(new String[]{"deny", ""}, only("allow"), online, ids).isEmpty());
+    }
+    @Test void ruleTargetSuggestionsAreOnlyFormsTheRuleAccepts() {
+        Collection<String> online = Arrays.asList("Steve", "Alex");
+        Collection<String> ids = Collections.singletonList("8667ba71-b85a-4004-af54-457a9734eed7");
+        for (String rule : Arrays.asList("allow", "deny", "exempt")) {
+            List<String> targets = OperationsCommands.suggest(new String[]{rule, "add", ""}, permission -> true, online, ids);
+            assertEquals(Arrays.asList("asn:", "isp:", "operator:", "country:", "type:", "risk:", "confidence:", "8667ba71-b85a-4004-af54-457a9734eed7"), targets);
+            assertFalse(targets.contains("Steve"));
+        }
+        assertTrue(OperationsCommands.suggest(new String[]{"allow", "add", "s"}, permission -> true, online, ids).isEmpty());
+        assertEquals(Arrays.asList("country:", "confidence:"), OperationsCommands.suggest(new String[]{"deny", "add", "co"}, permission -> true, online, ids));
+        assertEquals(Collections.singletonList("country:"), OperationsCommands.suggest(new String[]{"deny", "add", "cou"}, permission -> true, online, ids));
+        assertEquals(Collections.singletonList("8667ba71-b85a-4004-af54-457a9734eed7"), OperationsCommands.suggest(new String[]{"exempt", "add", "86"}, permission -> true, online, ids));
+        List<String> types = OperationsCommands.suggest(new String[]{"deny", "add", "type:"}, permission -> true, online, ids);
+        assertEquals(Arrays.asList("type:vpn", "type:proxy", "type:tor", "type:relay", "type:hosting"), types);
+        assertEquals(Collections.singletonList("type:tor"), OperationsCommands.suggest(new String[]{"deny", "add", "TYPE:T"}, permission -> true, online, ids));
+        // Every suggestion that is a whole target must pass the rule's own validation.
+        for (String target : types) new com.github.gerolndnr.connectionguard.core.rules.AccessRule("t", com.github.gerolndnr.connectionguard.core.rules.AccessRule.Effect.DENY,
+                com.github.gerolndnr.connectionguard.core.rules.AccessRule.Scope.ALL, target, 0, "test");
+        new com.github.gerolndnr.connectionguard.core.rules.AccessRule("t", com.github.gerolndnr.connectionguard.core.rules.AccessRule.Effect.ALLOW,
+                com.github.gerolndnr.connectionguard.core.rules.AccessRule.Scope.ALL, ids.iterator().next(), 0, "test");
     }
 }

@@ -43,8 +43,8 @@ public class ConnectionGuardSpigotCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        List<String> players = new ArrayList<>();
-        for (Player player : Bukkit.getOnlinePlayers()) players.add(player.getName());
-        return OperationsCommands.suggest(args, sender::hasPermission, players);
+        List<String> players = new ArrayList<>(), ids = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) { players.add(player.getName()); ids.add(player.getUniqueId().toString()); }
+        return OperationsCommands.suggest(args, sender::hasPermission, players, ids);
     }
 }
