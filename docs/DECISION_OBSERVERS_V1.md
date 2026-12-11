@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Decision observers, contract v1
 
 An addon can observe Connection Guard's actual result at a named login phase.

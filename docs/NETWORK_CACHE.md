@@ -1,6 +1,8 @@
-# Network cache and per-server policy
+[← All docs](README.md)
 
-Development verification for the next release. Redis is an optional shared raw-fact cache;
+# Redis for several servers
+
+Redis is an optional shared raw-fact cache;
 SQLite remains available for one server. Neither cache stores a final access decision.
 
 Two Connection Guard processes using the same detection configuration and source generations

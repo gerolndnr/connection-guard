@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Local policy replay
 
 `/cg policy test` evaluates bundled **synthetic** cases or an explicitly saved local observation sample against the active policy. Permission: `connectionguard.command.policy`. It uses the same final VPN/Geo rule evaluator as Bukkit, BungeeCord and Velocity.

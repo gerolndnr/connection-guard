@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Platform task dispatch and metrics
 
 The Bukkit adapter compiles to Java 8 against Spigot 1.8.8. On runtimes exposing

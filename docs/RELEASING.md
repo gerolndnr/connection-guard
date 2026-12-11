@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Releasing Connection Guard
 
 Every stable release follows these steps in this order. The gate (`ci/release_gate.py`, run by the publication helper before
@@ -98,7 +100,7 @@ one of `bench_commits` and that the candidate pin there has the candidate's SHA-
 ## 4. Release commit
 
 - PR "Release X.Y.Z": `version = "X.Y.Z"` in `build.gradle.kts`, the dated section `## X.Y.Z — YYYY-MM-DD` in
-  `CHANGELOG.md`, the current release in `README.md`. Nothing else. Merge after the owner's OK and a green Build on the merge
+  `CHANGELOG.md`, the current release in `README.md`, `docs/README.md` and the three quickstarts (JAR name, tested versions). Nothing else. Merge after the owner's OK and a green Build on the merge
   commit.
 
 ## 5. Qualify the release JAR
@@ -148,3 +150,39 @@ Download page and listing descriptions; one Discord post in `updates` (dry run f
 - Evidence in `delivery/releases/X.Y.Z/`, an entry in `docs/OPERATIONS.md` of the operations workspace.
 - The benchmark's stable product moves to the new release (`connection-guard-XYZ`), measured nightly from then on.
 - Watch error reports, adoption and support. A fix is always a new version; tags and published files are never replaced.
+
+## The signed release list
+
+`release-index/releases.json` is the reviewed source; [`ci/release_index.py`](../ci/release_index.py) checks it in every build. The workflow **Release list** (`.github/workflows/release-index.yml`) signs it. It runs only when started on `master`, and the environment `release` asks the owner to approve each run. It:
+
+1. rebuilds every release that is new to the list from its tag and stops unless the JAR matches the published one bit for bit;
+2. downloads every listed URL and checks size, SHA-256, the version in `plugin.yml` and GitHub's own digest;
+3. refuses to change a published release's JAR, date or channel, or to drop it;
+4. adds `issued`, signs with `RELEASE_SIGNING_KEY`, checks the signature against the pinned keys, attests the rebuilt JARs and publishes `releases.json` and `releases.json.sig` to the branch `release-index`.
+
+`intel.connectionguard.net` serves that branch within a minute, and only as a pair whose signature verifies. Servers see a new list at their next check, at most 12 hours later, or at once with `/cg update check`.
+
+**Adding a release** after it is published on GitHub (and Modrinth):
+
+```bash
+python3 ci/release_index.py add 0.7.0 --severity normal
+```
+
+This fills in size, SHA-256 and URLs from the published files and leaves placeholder notes, which `check` refuses until they are written: up to six lines of at most 200 characters, in `en`, `de` and `es`. Optional: `config` (new options with their default and a note, shown at startup to servers that lack them) and `rollback_safe_to` (the oldest version `/cg update rollback` may return to). Then `python3 ci/release_index.py check`, pull request, merge, run **Release list**.
+
+| `severity` | Use for | Effect |
+|---|---|---|
+| `normal` | Features and ordinary fixes | One notice per release |
+| `recommended` | Fixes most servers should have soon | One notice, marked recommended |
+| `security` | A way around protection, or data exposed | Daily staff notice; `auto: security` prepares it |
+| `critical` | Broken logins or lost data | Daily staff notice; `auto: security` prepares it |
+
+The notice for a server covers every release it is missing, so a security release stays urgent after a normal one follows.
+
+**Withdrawing a release:** add `"withdrawn": {"reason": {"en": "…", "de": "…", "es": "…"}, "use": "0.6.2"}` to it and run **Release list**. Its entry and JAR stay, so servers can name what they run.
+
+**Betas:** version `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, published on GitHub as a pre-release, `"channel": "beta"`. Only servers with `updates.channel: beta` are offered it.
+
+**Testing against a local list:** two JVM properties point a development server at a release host on this machine: `-Dconnectionguard.updates.endpoint=http://127.0.0.1:PORT/` and, only together with it, `-Dconnectionguard.updates.trust-key=/path/to/test-key.pem`. Any other host is refused, and the console warns at every start while they are set. They cannot point a server at another machine: whoever can set JVM flags can replace the plugin file anyway.
+
+**Changing the key:** the environment `release` holds the current private key, `release-key-next` the next one, whose public key is already pinned in `core/src/main/resources/connectionguard-release-keys.pem` and in the Intel Worker (`worker/index.js` in `connection-guard-intel`). GitHub never reveals a secret again, so the key does not move: point the workflow at `release-key-next`, then pin a new next key in both places with the following release.

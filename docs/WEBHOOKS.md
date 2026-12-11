@@ -1,6 +1,8 @@
-# Security decision webhooks
+[← All docs](README.md)
 
-Rich notifications are available since 0.5.0 and remain available in 0.6.0. Webhooks are disabled by default. Global `operation.mode: OBSERVE` suppresses both TEXT and EMBED output, including manual rules and provider failures. Rich notifications do not require a selected addon decision observer.
+# Discord webhooks
+
+Post refusals to a Discord channel, either as a rich embed with the decision's facts (`EMBED`) or as your own one-line text (`TEXT`). Webhooks are off by default. In `operation.mode: OBSERVE` nothing is posted, including manual rules and provider failures.
 
 Rich human labels follow `message-language` (`en`, `de`, `es` or your own file); typed decision/source codes stay unchanged. See [languages](LANGUAGES.md).
 
@@ -64,7 +66,7 @@ The footer states whether player name/UUID were included. This option affects on
 
 ## Custom messages and variables
 
-Development 0.6.1 expands the existing TEXT templates; there is no fixed compact layout to choose. You decide the wording, selected fields and their order. Existing templates remain valid and are not overwritten.
+TEXT templates let you decide the wording, the fields and their order. Existing templates remain valid and are not overwritten.
 
 Keep your existing webhook enabled with its private URL, and select TEXT in `config.yml`:
 
@@ -116,6 +118,6 @@ Each successful reload selects a new immutable notification draft. Queued old-dr
 
 If messages are missing, check OBSERVE, enable/format/event selection, privacy/template choices, the endpoint and `/cg stats`. A skipped count can mean cooldown, stale draft, queue capacity or shutdown; failed can mean server limit, unsuccessful HTTP or ambiguous delivery. Keep the URL private when requesting help. No automatic test post is sent during initialization, reload or diagnosis.
 
-## Qualification
+## Tests and limits
 
 [The portable owned HTTPS/Velocity fixture](../ci/fixtures/webhooks/README.md) records the exact artifact/source hashes and its bounded synthetic scope. Core fixtures exercise payload bounds/privacy, legacy compatibility, explicit routing, transport limits/errors, same-URL privacy, shared decision capture, observer isolation, stale-draft retirement and physical sender re-enable. Such fixtures establish controlled behavior, not real Discord persistence, detection accuracy, every server version or production adoption.

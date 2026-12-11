@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Connection Guard 0.6.1
 
 ## Changes

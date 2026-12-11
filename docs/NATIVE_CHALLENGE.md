@@ -1,6 +1,8 @@
-# Optional native pre-backend challenge (development)
+[← All docs](README.md)
 
-This is a separately built **development addon**, default disabled. It uses the public MIT LimboAPI interface; passing its map/chat challenge **does not authenticate an account or exempt VPN, Geo, native bans or manual DENY**. Conditional rule-specific verified UUID grants remain separate unfinished work. It is not part of stable 0.4.11 and does not complete the temporary-freedom differentiator.
+# Native challenge addon (experimental)
+
+This is a separately built **development addon**, default disabled. It uses the public MIT LimboAPI interface; passing its map/chat challenge **does not authenticate an account or exempt VPN, Geo, native bans or manual DENY**. Conditional rule-specific verified UUID grants remain separate unfinished work. It is not part of the main plugin JAR.
 
 ## Install and select deliberately
 

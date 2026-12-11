@@ -1,8 +1,8 @@
+[← All docs](README.md)
+
 # Lookup profiles and a shared daily API cap
 
-**Requires 0.6.1 or newer.** Version 0.6.0 does not implement
-these new lookup fields or the profile command. Its existing individual provider
-switches remain documented in [Local data](LOCAL_DATA.md).
+Two optional settings limit how often online services are asked: `lookup.api-policy: LOCAL_ONLY` uses only local sources, and `lookup.api-daily-budget` caps all online lookups together per UTC day. Available since 0.6.1.
 
 Profiles are explicit operator choices. Existing configurations retain their mode,
 enabled sources, keys, failover/consensus choice, thresholds and timeouts. Missing

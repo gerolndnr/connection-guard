@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # bStats
 
 Connection Guard uses the platform's standard bStats integration for aggregate installation/platform statistics. The project IDs are **22911** (Bukkit), **22912** (BungeeCord) and **22913** (Velocity). The [Velocity project identity](https://bstats.org/api/v1/plugins/22913) is Connection Guard, owner `gero`, software ID 6.
