@@ -54,8 +54,8 @@ public class ConnectionGuardBungeeCommand extends Command implements TabExecutor
 
     @Override
     public Iterable<String> onTabComplete(CommandSender sender, String[] args) {
-        List<String> players = new ArrayList<>();
-        for (ProxiedPlayer player : ProxyServer.getInstance().getPlayers()) players.add(player.getName());
-        return OperationsCommands.suggest(args, sender::hasPermission, players);
+        List<String> players = new ArrayList<>(), ids = new ArrayList<>();
+        for (ProxiedPlayer player : ProxyServer.getInstance().getPlayers()) { players.add(player.getName()); ids.add(player.getUniqueId().toString()); }
+        return OperationsCommands.suggest(args, sender::hasPermission, players, ids);
     }
 }
