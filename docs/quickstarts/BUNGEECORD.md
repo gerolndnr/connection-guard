@@ -1,27 +1,71 @@
-# Connection Guard on BungeeCord
+[← All docs](../README.md)
 
-For a network, install at the proxy receiving player connections. Verify the real client IP rather than duplicating lookups on every backend.
+# Install on BungeeCord
 
-## Install and configure
+For a network behind a BungeeCord or Waterfall proxy. Install Connection Guard **on the proxy only**: it checks every login before the player reaches a backend, and the backends don't need a copy.
 
-1. BungeeCord/core bytecode targets Java 8. Follow your proxy software's Java requirements; it may need newer Java.
-2. [Download the latest combined JAR](https://github.com/gerolndnr/connection-guard/releases/latest). Back up existing settings, stop the test proxy, place the JAR in the **proxy's** `plugins/` directory and remove an older Connection Guard JAR there when upgrading.
-3. Start the test proxy, confirm successful plugin initialization and inspect the generated `config.yml` in the plugin data directory before accepting live players.
-4. [Review providers, quotas and terms](../PROVIDERS.md). The 0.6.0 geo service is Disabled. VPN failover selects IP-API last; its free endpoint is HTTP and for non-commercial use. Review each selected recipient before connection tests.
-5. [Review observation mode](../CONFIGURATION.md). **New 0.6.0 installs use ENFORCE and may reject flagged connections immediately.** Geo lookups and ip-check.net are disabled; choose OBSERVE explicitly if you want to review first. Existing settings are retained. Cache connection changes require a restart; provider drafts are validated on reload.
+## What you need
 
-## Confirm the setup
+- BungeeCord or Waterfall. The plugin runs on Java 8 or newer; use the Java version your proxy requires.
+- A permission plugin on the proxy, such as LuckPerms, or BungeeCord's own permission groups, to give staff their permissions. Only the console has them by default.
+- No account and no API key. The default detection services are free and keyless.
 
-Run `cg help` in the proxy console; in game use `/cg` and the [documented permissions](../../README.md#commands-and-permissions). Privately inspect an authorized test IP with `cg info <IP>`. Confirm the expected client IP, provider result and action for an ordinary connection and a controlled flagged case.
+Before its release, 0.7.0 passed startup, command, reload and shutdown checks on BungeeCord, both as a new install and as an upgrade from 0.6.2. That does not prove every version; tell us on [Discord](https://discord.gg/8q4HFCh2RK) if yours misbehaves.
 
-Staff need `connectionguard.notify.vpn` and `connectionguard.notify.geo`. With an empty country blocklist, no geo-match notification is expected. Other plugins can still reject connections. Use `/cg doctor` to confirm the selected mode and recipients. Set OBSERVE before test connections if you want to suppress actions. Messages are in the generated `translation/en.yml`.
+## 1. Install
 
-Configure notifications in the proxy permission system. Permission exemptions use LuckPerms on the relevant platform plus the respective config switch. Confirm player identity and context. [Troubleshoot exceptions and flagged players](../TROUBLESHOOTING.md). If initialization fails, fix it before relying on checks; [provider failure behavior](../PROVIDER_FAILURES.md) explains missing verdicts.
+1. Download `connection-guard-0.7.0-all.jar` from [Modrinth](https://modrinth.com/plugin/connectionguard), [SpigotMC](https://www.spigotmc.org/resources/121509/) or [GitHub](https://github.com/gerolndnr/connection-guard/releases/latest). The same JAR runs on Paper, Velocity and BungeeCord.
+2. Stop the proxy and put the JAR into the **proxy's** `plugins/` folder. Keep only one Connection Guard JAR there.
+3. Remove other anti-VPN plugins from the proxy and the backends, or let Connection Guard [take over their settings and rules](../MIGRATIONS.md).
+4. Start the proxy.
 
-## Validation scope
+Settings are in `plugins/ConnectionGuard/config.yml`.
 
-This guide describes the released 0.6.0 version. See [0.6.0 qualification and release gate](../RELEASE_0_6_0.md) for current checks. Historical 0.5.0 native evidence covers Paper 1.21.11 build 132, Folia 1.21.11 build 14, BungeeCord build 2100 and Velocity 3.4.0 build 566 / Java 21. See [release qualification](../RELEASE_0_5_0.md) for tested flows and limits. Separate [permission/identity evidence](../PERMISSION_VALIDATION.md) names its original artifact and fixture. These tests use synthetic clients; they do not establish every Minecraft version, authenticated Java/Bedrock accounts or public-provider detection accuracy. Record exact platform and Java versions with support reports.
+## 2. Read the startup message
 
-For a 0.6.1 new installation, local Tor/Intel precede zowi, confirmed
-Blackbox and IPQuery. ProxyCheck is an optional late fallback; existing config
-choices remain. Review [provider recipients, quotas and Geo](../PROVIDERS.md).
+Once the proxy is up, the console shows one block: the mode, the detection sources, a personal link to the optional [dashboard](../CLOUD.md) (valid 24 hours) and where to get help. Later starts show one status line, such as `Connection Guard 0.7.0 · Protection active · Enforce`.
+
+## 3. Observe or enforce
+
+New installations start in **Enforce**: logins from VPNs, proxies, Tor and hosting networks are refused right away, with a kick screen that tells the player what to do.
+
+To watch first without refusing anyone, set this in `plugins/ConnectionGuard/config.yml` and run `cg reload` in the console:
+
+```yaml
+operation:
+  mode: OBSERVE
+```
+
+The console then logs lines such as `Would refuse Steve: VPN · code K7QM (observe mode)`. Switch back to `ENFORCE` when you are happy with what you see. [Everything about your policy](../CONFIGURATION.md).
+
+## 4. Check that it works
+
+1. Run `cg doctor` in the console. It says "Everything is set up" or lists each problem with its next step.
+2. Join the network, then run `cg explain <your name>`. The address shown must be your real public address. If it is the address of another machine in your network, the proxy does not see the players' real addresses: fix that before you rely on the checks.
+3. Optional: join with a VPN. You should see the kick screen, ending with a four-character code. `cg explain <code>` shows why.
+
+## 5. Give your staff permissions
+
+In your proxy's permission plugin, give staff at least:
+
+- `connectionguard.notify.vpn` and `connectionguard.notify.geo`: one chat line per refusal, with a click for the reason and an **Allow** button.
+- `connectionguard.command.explain`, `connectionguard.command.doctor` and the rule commands they should use.
+
+With LuckPerms on BungeeCord, for example: `/lpb group mod permission set connectionguard.notify.vpn true`. All commands and permissions: [Commands](../COMMANDS.md).
+
+## Backends, Floodgate and Player Intelligence
+
+- **Backends** behind the proxy don't need Connection Guard. If you install it there too, every login is checked twice, and with a linked dashboard [Player Intelligence](../PLAYER_INTELLIGENCE.md) warnings arrive twice; turn `behavior.player-intelligence.enabled` off on the backends.
+- **Secure the backends** with `ip_forward: true` on the proxy and BungeeCord mode on the backends, and make sure nobody can connect to them directly. Connection Guard does not replace that.
+- **Geyser and Floodgate:** Bedrock players are checked like everyone else. Their Floodgate identity counts for UUID rules and exemptions only after you enable `identity.floodgate`; read [Proxy forwarding, Floodgate and identity](../NATIVE_IDENTITY.md) first.
+
+## Next steps
+
+- [Block or allow countries](../CONFIGURATION.md#country-rules)
+- [Let a player in despite a flag](../ACCESS_RULES.md), or [find out why someone was refused](../TROUBLESHOOTING.md)
+- [Change the kick screens and staff lines](../LANGUAGES.md)
+- [Post refusals to Discord](../WEBHOOKS.md)
+
+## Upgrading
+
+From 0.7.0 on, `cg update install` prepares a new version; BungeeCord swaps the JAR as the last step of stopping, so the next start runs it. See [Updates](../UPDATES.md). From older versions, replace the JAR and restart. Your `config.yml`, rules and own texts stay; the console lists options your file does not have yet, and `config.reference.yml` shows every option with its default. Read the [changelog](../../CHANGELOG.md) for what changed.

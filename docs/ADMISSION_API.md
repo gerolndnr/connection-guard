@@ -1,4 +1,8 @@
-# Versioned read-only admission hooks (development)
+[← All docs](README.md)
+
+# Admission hooks and punishment feeds
+
+For addon developers: read-only checks before admission, and feeding punishments from a moderation plugin into [Player Intelligence](PLAYER_INTELLIGENCE.md). Admission hooks are available since 0.5.0, punishment feeds since 0.7.0.
 
 Compile against `com.github.gerolndnr.connectionguard.api.v1`, provided by the running guard, with compile-only dependencies. Never shade a duplicate core/native API. Only operator-trusted addons may register: this is an in-process extension API, not a sandbox or source of account identity proof.
 

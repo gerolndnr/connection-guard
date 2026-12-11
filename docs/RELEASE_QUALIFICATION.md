@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Release qualification after the bStats incident
 
 The 0.4.10 Bukkit adapter loaded bstats-bukkit through Libby without its Maven

@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Migrate from another anti-VPN plugin
 
 Connection Guard detects sibling configuration folders for **FoxGate, ProxyShield,

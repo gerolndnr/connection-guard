@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Releasing Connection Guard
 
 Every stable release follows these steps in this order. The gate (`ci/release_gate.py`, run by the publication helper before
@@ -98,7 +100,7 @@ one of `bench_commits` and that the candidate pin there has the candidate's SHA-
 ## 4. Release commit
 
 - PR "Release X.Y.Z": `version = "X.Y.Z"` in `build.gradle.kts`, the dated section `## X.Y.Z — YYYY-MM-DD` in
-  `CHANGELOG.md`, the current release in `README.md`. Nothing else. Merge after the owner's OK and a green Build on the merge
+  `CHANGELOG.md`, the current release in `README.md`, `docs/README.md` and the three quickstarts (JAR name, tested versions). Nothing else. Merge after the owner's OK and a green Build on the merge
   commit.
 
 ## 5. Qualify the release JAR
@@ -129,7 +131,9 @@ Website texts first, then API and dashboard, then the plugin. The dashboard must
    `SHA256SUMS`. All appear together.
 2. `release_operations.py modrinth publish` and `hangar publish` (standalone JAR).
 3. **Owner:** SpigotMC update in the browser, external download to the GitHub JAR.
-4. Release list: `ci/release_index.py add X.Y.Z --severity …`, notes in English and German that only inform, PR and merge.
+4. Release list: first move `master` to `X.Y.(Z+1)-SNAPSHOT` (section 9): while `master` carries the released version,
+   `ci/verify_version.py` fails every new commit, this PR included. Then `ci/release_index.py add X.Y.Z --severity …`,
+   notes in English and German that only inform, PR and merge.
    Start the workflow *Release list*; **Owner** approves the environment `release`. Then
    `https://intel.connectionguard.net/releases.json` and the cloud's `/v1/releases.json` list X.Y.Z with a valid signature.
 5. Download every published file again and compare it with the qualified SHA-256 (the helper does this for GitHub, Modrinth
@@ -141,7 +145,44 @@ Download page and listing descriptions; one Discord post in `updates` (dry run f
 
 ## 9. After the release
 
-- `master` to `X.Y.(Z+1)-SNAPSHOT`; `ci/messages.py history` so the released default texts stay recognisable.
+- `master` to `X.Y.(Z+1)-SNAPSHOT` (already done before the release list, step 7.4); `ci/messages.py history` so the
+  released default texts stay recognisable.
 - Evidence in `delivery/releases/X.Y.Z/`, an entry in `docs/OPERATIONS.md` of the operations workspace.
 - The benchmark's stable product moves to the new release (`connection-guard-XYZ`), measured nightly from then on.
 - Watch error reports, adoption and support. A fix is always a new version; tags and published files are never replaced.
+
+## The signed release list
+
+`release-index/releases.json` is the reviewed source; [`ci/release_index.py`](../ci/release_index.py) checks it in every build. The workflow **Release list** (`.github/workflows/release-index.yml`) signs it. It runs only when started on `master`, and the environment `release` asks the owner to approve each run. It:
+
+1. rebuilds every release that is new to the list from its tag and stops unless the JAR matches the published one bit for bit;
+2. downloads every listed URL and checks size, SHA-256, the version in `plugin.yml` and GitHub's own digest;
+3. refuses to change a published release's JAR, date or channel, or to drop it;
+4. adds `issued`, signs with `RELEASE_SIGNING_KEY`, checks the signature against the pinned keys, attests the rebuilt JARs and publishes `releases.json` and `releases.json.sig` to the branch `release-index`.
+
+`intel.connectionguard.net` serves that branch within a minute, and only as a pair whose signature verifies. Servers see a new list at their next check, at most 12 hours later, or at once with `/cg update check`.
+
+**Adding a release** after it is published on GitHub (and Modrinth):
+
+```bash
+python3 ci/release_index.py add 0.7.0 --severity normal
+```
+
+This fills in size, SHA-256 and URLs from the published files and leaves placeholder notes, which `check` refuses until they are written: up to six lines of at most 200 characters, in `en`, `de` and `es`. Optional: `config` (new options with their default and a note, shown at startup to servers that lack them) and `rollback_safe_to` (the oldest version `/cg update rollback` may return to). Then `python3 ci/release_index.py check`, pull request, merge, run **Release list**.
+
+| `severity` | Use for | Effect |
+|---|---|---|
+| `normal` | Features and ordinary fixes | One notice per release |
+| `recommended` | Fixes most servers should have soon | One notice, marked recommended |
+| `security` | A way around protection, or data exposed | Daily staff notice; `auto: security` prepares it |
+| `critical` | Broken logins or lost data | Daily staff notice; `auto: security` prepares it |
+
+The notice for a server covers every release it is missing, so a security release stays urgent after a normal one follows.
+
+**Withdrawing a release:** add `"withdrawn": {"reason": {"en": "…", "de": "…", "es": "…"}, "use": "0.6.2"}` to it and run **Release list**. Its entry and JAR stay, so servers can name what they run.
+
+**Betas:** version `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, published on GitHub as a pre-release, `"channel": "beta"`. Only servers with `updates.channel: beta` are offered it.
+
+**Testing against a local list:** two JVM properties point a development server at a release host on this machine: `-Dconnectionguard.updates.endpoint=http://127.0.0.1:PORT/` and, only together with it, `-Dconnectionguard.updates.trust-key=/path/to/test-key.pem`. Any other host is refused, and the console warns at every start while they are set. They cannot point a server at another machine: whoever can set JVM flags can replace the plugin file anyway.
+
+**Changing the key:** the environment `release` holds the current private key, `release-key-next` the next one, whose public key is already pinned in `core/src/main/resources/connectionguard-release-keys.pem` and in the Intel Worker (`worker/index.js` in `connection-guard-intel`). GitHub never reveals a secret again, so the key does not move: point the workflow at `release-key-next`, then pin a new next key in both places with the following release.

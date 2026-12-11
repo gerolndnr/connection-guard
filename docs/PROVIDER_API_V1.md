@@ -1,7 +1,9 @@
-# Versioned provider API v1
+[← All docs](README.md)
 
-Development implementation for the next release. This document specifies the provider
-contract, validated with the synthetic real Velocity addon linked below.
+# Provider API v1
+
+Add a detection source from another plugin. This document specifies the provider
+contract, validated with the synthetic real Velocity addon linked below. Available since 0.5.0.
 Decision observers have a [separate v1 contract](DECISION_OBSERVERS_V1.md);
 read-only ban checks use the separate [admission API](ADMISSION_API.md) and optional
 [LibertyBans addon](../adapters/libertybans/README.md). Actual challenge routing/completion

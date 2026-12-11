@@ -57,10 +57,10 @@ public class ConnectionGuardVelocityCommand implements SimpleCommand {
     @Override
     public CompletableFuture<List<String>> suggestAsync(Invocation invocation) {
         return CompletableFuture.supplyAsync(() -> {
-            List<String> players = new ArrayList<>();
-            for (Player player : ConnectionGuardVelocityPlugin.getInstance().getProxyServer().getAllPlayers()) players.add(player.getUsername());
+            List<String> players = new ArrayList<>(), ids = new ArrayList<>();
+            for (Player player : ConnectionGuardVelocityPlugin.getInstance().getProxyServer().getAllPlayers()) { players.add(player.getUsername()); ids.add(player.getUniqueId().toString()); }
             String[] args = invocation.arguments().length == 0 ? new String[]{""} : invocation.arguments();
-            return OperationsCommands.suggest(args, invocation.source()::hasPermission, players);
+            return OperationsCommands.suggest(args, invocation.source()::hasPermission, players, ids);
         });
     }
 }

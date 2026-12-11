@@ -1,3 +1,5 @@
+[← All docs](README.md)
+
 # Connection Guard 0.5.0 qualification
 
 The final combined JAR is built from the 0.5.0 release source. It includes the bStats hotfix, validated rules/providers/messages and the native Cloud bridge. Before publication the operations release gate requires a clean source commit, successful exact-source CI, package verification and hash-bound clean Paper and Velocity startup/help/reload/shutdown evidence.

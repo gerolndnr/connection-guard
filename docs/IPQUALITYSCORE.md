@@ -1,6 +1,7 @@
-# Native IPQualityScore
+[← All docs](README.md)
 
-Available in the 0.5.0-SNAPSHOT development source; not part of stable 0.4.11.
+# IPQualityScore
+
 This optional adapter uses an operator-owned IPQS key. It is disabled by default.
 No Connection Guard account, shared key, paid plan or automatic upgrade is introduced.
 

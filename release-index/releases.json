@@ -84,6 +84,39 @@
           }
         }
       ]
+    },
+    {
+      "version": "0.7.0",
+      "channel": "stable",
+      "published": "2026-12-10",
+      "severity": "normal",
+      "min_java": 8,
+      "jar": {
+        "name": "connection-guard-0.7.0-all.jar",
+        "size": 5867237,
+        "sha256": "a5881676a0e5fe1cca95fcf04da56e37fcdc683b2d9eadda07b5ac731bdbdd4b",
+        "urls": [
+          "https://github.com/gerolndnr/connection-guard/releases/download/0.7.0/connection-guard-0.7.0-all.jar",
+          "https://cdn.modrinth.com/data/Zaz0XyvF/versions/2tqJ57y5/connection-guard-0.7.0-all.jar"
+        ]
+      },
+      "notes": {
+        "en": [
+          "Update notices: /cg update installs a verified release for your next restart",
+          "New kick screens with a code staff can look up: /cg explain <code>",
+          "Player Intelligence for linked servers: informs staff, never refuses"
+        ],
+        "de": [
+          "Update-Hinweise: /cg update installiert ein geprüftes Release zum nächsten Neustart",
+          "Neue Kick-Bildschirme mit einem Code für /cg explain <Code>",
+          "Player Intelligence für verknüpfte Server: informiert das Team, lehnt nie ab"
+        ],
+        "es": [
+          "Avisos de actualización: /cg update instala una versión verificada para el próximo reinicio",
+          "Nuevas pantallas de expulsión con un código para /cg explain <código>",
+          "Player Intelligence para servidores vinculados: informa al equipo, nunca rechaza"
+        ]
+      }
     }
   ]
 }

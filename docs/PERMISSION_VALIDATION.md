@@ -1,9 +1,8 @@
+[← All docs](README.md)
+
 # Permission exemptions: evidence and remaining limits
 
-Status: 3 October 2026. The published release is
-[0.4.11](https://github.com/gerolndnr/connection-guard/releases/tag/0.4.11).
-The native permission/identity cases below qualify the **development branch for a
-future feature release**. Installing 0.4.11 does not install those changes.
+Evidence record from 3 October 2026, made for the development branch that became 0.5.0. To set up an exemption, start with [Troubleshooting](TROUBLESHOOTING.md#an-exemption-permission-does-not-work).
 
 ## Diagnose an exemption
 

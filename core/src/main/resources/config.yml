@@ -326,8 +326,7 @@ provider:
       enabled: false
 
     # For advanced usage, there is the option to add other vpn detection provider.
-    # You can find settings for different other provider in the Connection Guard wiki!
-    # https://github.com/gerolndnr/connection-guard/wiki/Custom-Services
+    # How to set one up: https://github.com/gerolndnr/connection-guard/blob/master/docs/PROVIDERS.md#custom-services
     # Services, that have been implemented as 'custom service':
     # - VPN-API.xyz (https://vpn-api.xyz)
     custom:
@@ -406,8 +405,8 @@ provider:
     # The cache is very important to effectively use the requests you have and avoid running into the request limit.
     # Once a request to a service is made, its data is stored for the specified duration (see below) and used instead of
     # making a new request. This data does not change very frequently and you can cache the results for days, if you want to.
-    # If you want to clear the cache, you can do that by typing in the command /connectionguard clearcache, which is especially
-    # necessary when you add or remove countries to the geo-block-list.
+    # To clear the cache, use /cg clear <player|IP> for one address or /cg clear all for everything.
+    # Changing the country list needs no clear: the cache keeps each address's country, and the list is applied at every login.
     # Available types:
     # - SQLite (no further configuration is necessary, stored in a file in the plugins directory)
     # - Redis (configure connection details below, useful when deploying Connection Guard on multiple servers)

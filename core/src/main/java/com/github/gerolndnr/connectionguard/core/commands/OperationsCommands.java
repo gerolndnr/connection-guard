@@ -71,8 +71,8 @@ public final class OperationsCommands {
         }
     }
 
-    /** Tab completion for /cg on every platform. */
-    public static List<String> suggest(String[] args, Predicate<String> permission, Collection<String> onlinePlayers) {
+    /** Tab completion for /cg on every platform. Rule targets get online players' UUIDs, never their names. */
+    public static List<String> suggest(String[] args, Predicate<String> permission, Collection<String> onlinePlayers, Collection<String> onlineIds) {
         if (args.length == 0) return Collections.emptyList();
         String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
         List<String> options = new ArrayList<>();
@@ -96,7 +96,7 @@ public final class OperationsCommands {
                 else if (command.equals("migrate") && args[1].equalsIgnoreCase("preview"))
                     options.addAll(com.github.gerolndnr.connectionguard.core.migration.CompetitorMigration.SOURCES);
                 else if ((command.equals("allow") || command.equals("deny") || command.equals("exempt")) && args[1].equalsIgnoreCase("add"))
-                    options.addAll(onlinePlayers);
+                    options.addAll(ruleTargets(typed, onlineIds));
             } else if (args.length == 4 && (command.equals("allow") || command.equals("deny") || command.equals("exempt")) && args[1].equalsIgnoreCase("add"))
                 options.addAll(Arrays.asList("vpn", "geo", "all"));
             else if (args.length == 5 && (command.equals("allow") || command.equals("deny") || command.equals("exempt")) && args[1].equalsIgnoreCase("add"))
@@ -105,6 +105,21 @@ public final class OperationsCommands {
         List<String> matching = new ArrayList<>();
         for (String option : options) if (option.toLowerCase(Locale.ROOT).startsWith(typed)) matching.add(option);
         return matching;
+    }
+
+    /** What a rule accepts as target: selector prefixes (type: with its values) and UUIDs. Addresses are typed by hand. */
+    private static List<String> ruleTargets(String typed, Collection<String> onlineIds) {
+        List<String> targets = new ArrayList<>();
+        if (typed.startsWith("type:")) {
+            for (com.github.gerolndnr.connectionguard.core.lookup.DetectionDetails.Type type : com.github.gerolndnr.connectionguard.core.lookup.DetectionDetails.Type.values())
+                targets.add("type:" + type.name().toLowerCase(Locale.ROOT));
+            return targets;
+        }
+        for (com.github.gerolndnr.connectionguard.core.rules.AccessRule.Target target : com.github.gerolndnr.connectionguard.core.rules.AccessRule.Target.values())
+            if (target != com.github.gerolndnr.connectionguard.core.rules.AccessRule.Target.NETWORK && target != com.github.gerolndnr.connectionguard.core.rules.AccessRule.Target.UUID)
+                targets.add(target.name().toLowerCase(Locale.ROOT) + ":");
+        targets.addAll(onlineIds);
+        return targets;
     }
 
     /** /cg stats: what happened in the last day, then what only counts since start. */

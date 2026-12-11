@@ -1,133 +1,65 @@
-# Local lists and Geo/ASN data
+[← All docs](README.md)
 
-The built-in Connection Guard Intel source below belongs to the released 0.6.0 version.
-Operator-provided local lists/MMDBs are separate, optional sources.
+# Connection Guard Intel and your own lists
 
-Operator-provided local sources are optional and disabled by default. They do not send player IPs to a detection API. A configured
-public list download contacts its host to fetch the list, without a player IP. No data subscription or automatic
-license/account acceptance is performed. Attribution declares your actual data source and license; it does not
-grant a license or validate the accuracy of that source.
+Local sources answer on your server, without sending the player's address anywhere:
 
+- **Connection Guard Intel** is built in and on in new installations: signed lists of VPN, proxy, Tor, privacy-relay and hosting networks, published by Connection Guard and downloaded once a day.
+- **The Tor exit list** comes from the Tor Project and is refreshed about every four hours.
+- **Your own lists and databases** are optional: address lists you choose, and country or ASN databases (MMDB) you import.
 
-## 0.6.2: Intel labels
+Local sources are always checked before any online service. An address they don't list is UNKNOWN, never "clean", so the next source is asked.
 
-Intel builds from 25 October 2026 add three label lists under `additional_lists`: `BOOSTER` (`booster.txt`,
-gaming booster nodes such as Mudfish), `MOBILE` (`mobile.txt`, mobile carriers behind carrier-grade NAT) and
-`SHARED` (`shared.txt`, exits that many accounts use across several servers, from network signals). They are
-validated like the proxy list; a missing or broken label list is left out and never touches the base lists.
-Labels are not list types and never vote:
+<a id="built-in-connection-guard-intel-060"></a>
 
-- `p2p: VPN` (default) counts an exit of a peer-to-peer VPN (Intel's `P2P` label: VPN Gate, Mysterium, Hola,
-  Urban VPN) as VPN. These exits are usually someone else's home connection and rotate often; Intel keeps them only
-  for a few days and leaves out mobile carrier addresses. `p2p: ALLOW` makes the label informational only.
-- `booster: ALLOW` (default) makes a booster-only hit a negative VPN verdict, like `relay: ALLOW`, so a player who
-  tunnels for a better ping gets in. `booster: VPN` makes it positive ("Gaming booster node"). Explicit VPN, Tor
-  and proxy hits take priority; Intel takes booster nodes out of its inferred VPN ranges.
-- `MOBILE` and `SHARED` only appear in `/cg explain <IP>` (a note row; `labels=[...]` in `/cg explain <IP> full`): an IP ban or an IP-based
-  alt check on a mobile carrier hits innocent players, and a shared exit deserves a look.
-
-`/cg local status` shows `booster=` and `labels={BOOSTER=n, MOBILE=n, SHARED=n}` once a manifest carries them. The
-booster choice partitions the cache like the relay choice. It is a YAML setting only; the dashboard does not manage it yet.
-
-## 0.6.1: optional Intel proxies
-
-Released in0.6.1 at the maintainer's request; independent combined benchmark acceptance remains pending. The manifest's required
-`lists` remains exactly VPN, TOR, RELAY and HOSTING for 0.6.0 compatibility. New
-plugins optionally read `additional_lists.PROXY` with file `proxy.txt`, lowercase
-SHA-256, a positive byte size up to 4MiB and a bounded positive network count.
-Older plugins ignore this top-level extension. The plugin verifies the same signed
-manifest before fetching the optional file from the fixed Intel host; no lookup IP
-is sent. `addresses` is informational; parsed network count is verified.
-
-An absent extension leaves readiness unchanged. Bad metadata, unavailable downloads,
-invalid contents/hash/count or a corrupt saved proxy file produce **PROXY=SKIPPED**,
-while validated base lists remain usable. Accepted proxy data shares their atomic
-pointer, signature revalidation, publication expiry and rollback checks. Proxy hits
-are positive with Type.PROXY and take priority over RELAY ALLOW. HOSTING alone
-blocks with `hosting: BLOCK` (default); with `hosting: REVIEW` it remains UNKNOWN and
-confirms a Blackbox Y when confirmation is enabled.
-
-`/cg local status`, `/cg providers` and `/cg doctor full` display **PROXY=ABSENT/LOADED/SKIPPED**,
-per-list entry counts and signed `as_of`. `/cg explain <IP> full` includes PROXY membership,
-publication time and evidence reason. Source events use existing PROXY and `data_as_of`
-fields. Optional availability changes invalidate cache identity as well as content
-changes, avoiding reuse of decisions made before the proxy index was available.
-
-## Built-in Connection Guard Intel (0.6.0)
-
-New installations enable `provider.local.connectionguard-intel` with a daily background
-update from **https://intel.connectionguard.net/**. Existing configurations remain off
-unless they explicitly opt in; a once-only console recommendation never edits YAML.
-The HTTPS list fetch sends **no player IP, UUID or name**. The host sees the server's
-normal download connection; switching Cloud off does not switch Intel off.
+## Connection Guard Intel
 
 ```yaml
 provider:
   local:
     connectionguard-intel:
       enabled: true
-      update-hours: 24 # 0 disables automatic fetches; manual update remains available
-      max-age-hours: 72
-      relay: VPN # VPN (default from 0.6.2) or ALLOW
-      hosting: BLOCK # BLOCK (default, from 0.6.2) or REVIEW
-      booster: ALLOW # ALLOW or VPN, from 0.6.2
-      p2p: VPN # VPN (default) or ALLOW, from 0.6.2
+      update-hours: 24    # 0 disables automatic downloads; /cg local update connectionguard-intel still works
+      max-age-hours: 72   # older data counts as UNKNOWN
+      relay: VPN          # privacy relays such as Cloudflare WARP, iCloud Private Relay. ALLOW lets them in
+      hosting: BLOCK      # data centres and cloud providers. REVIEW: hosting alone only adds information
+      booster: ALLOW      # gaming boosters such as Mudfish. VPN counts them as VPN
+      p2p: VPN            # exits of peer-to-peer VPNs. ALLOW: the label alone decides nothing
 ```
 
-The bundled ECDSA P-256 key authenticates the exact manifest bytes with Java8
-`SHA256withECDSA`. The endpoint and trust key cannot be changed by YAML or Cloud;
-key rotation requires a plugin update. A bounded manifest (64KiB) and signature
-(256 bytes) are verified before any lists are fetched. VPN, TOR, RELAY and HOSTING
-files must match the signed size, SHA-256 and record count. List limits remain
-4MiB/100,000 networks each. Evaluation-only, future-dated, rollback and malformed
-bundles are rejected. Source attribution/terms are published in the signed manifest
-and the [public Intel repository](https://github.com/gerolndnr/connection-guard-intel);
-its licence does not replace upstream source terms or prove detection accuracy.
+The lists are downloaded from **https://intel.connectionguard.net/**. The download sends **no player IP, UUID or name**; the host sees only the server's own connection. Switching the dashboard off does not switch Intel off. Installations that started before Intel existed keep it off until you set `enabled: true`. Sources and licences of the data are listed in the signed manifest and in the [public Intel repository](https://github.com/gerolndnr/connection-guard-intel).
 
-All four immutable indexes activate together behind one atomic disk-generation
-pointer. Every load rechecks signature and file hashes. An update failure keeps
-the last good generation; an in-flight login never sees a partially replaced set.
-Publication uses the existing quiescent local-data activation gate and can stage
-for `/cg local reload` if admissions remain busy. At every server startup, even the saved manifest/signature verification and index
-construction run on the separate local-data worker. Intel is UNKNOWN until that
-complete generation can activate; ordinary config reloads still validate saved data
-and preserve the active configuration on rejection. Loading a cached bundle still
-runs when automatic downloads are disabled. The startup fetch is background work
-and is not awaited by logins. Built-in immutable list lookups bypass HTTP workers,
-parse the literal address once for all four indexes and take no index locks. No data subscription or terms are accepted.
+### What each setting means
 
-Failover checks bundled Tor first, then Intel, then configured APIs. A VPN/TOR hit
-is positive and avoids subsequent VPN-provider queries. Pure RELAY membership with
-`relay: ALLOW` is a negative generic VPN verdict and stops the sequential chain,
-with RELAY metadata retained; it is **not a permission/access-rule exemption**.
-Explicit Intel VPN/TOR hits take precedence over overlapping RELAY ranges.
-`relay: VPN` makes a relay-only hit positive, still classified as RELAY rather than
-inventing a VPN type. Since 0.6.2 `relay: VPN` is the default: a banned player must not
-get back in by switching Cloudflare WARP on, and a player can switch it off as easily.
-`hosting: BLOCK` (default) makes a hosting-only hit positive, classified as HOSTING;
-an allowed relay or a booster node inside a hosting range keeps its own setting.
-With `hosting: REVIEW`, HOSTING alone remains UNKNOWN review evidence, allowing the
-chain to continue. Unlisted addresses are UNKNOWN, never an assumed clean IP.
-Consensus mode retains its normal multi-source aggregation and may consult APIs.
-A separately selected external Geo source still performs its configured Geo check.
+- `relay: VPN` (default): a privacy-relay address counts as VPN, so a banned player cannot switch WARP on and come back, and a player can switch it off as easily. `relay: ALLOW` makes a relay-only hit a "no VPN" answer that stops the chain; it is not an exemption from rules. Explicit Intel VPN or Tor hits win over overlapping relay ranges.
+- `hosting: BLOCK` (default): a hosting-only hit counts as VPN, because players rarely connect from rented servers. With `hosting: REVIEW`, hosting alone stays UNKNOWN information, lets the next source decide, and can still confirm a Blackbox listing. An allowed relay or a booster node inside a hosting range keeps its own setting.
+- `booster: ALLOW` (default) makes a booster-only hit a "no VPN" answer, so a player who tunnels for a better ping gets in. `booster: VPN` counts it as VPN ("Gaming booster node"). Explicit VPN, Tor and proxy hits take priority.
+- `p2p: VPN` (default) counts an exit of a peer-to-peer VPN (Intel's `P2P` label: VPN Gate, Mysterium, Hola, Urban VPN) as VPN. These exits are usually someone else's home connection and rotate often; Intel keeps them only for a few days and leaves out mobile carrier addresses. `p2p: ALLOW` makes the label informational only.
+- The labels `MOBILE` (mobile carriers behind carrier-grade NAT) and `SHARED` (exits that many accounts use across several servers) never block. They appear in `/cg explain <IP>` as a note, because an IP ban or an IP-based alt check on such an address hits innocent players.
 
-Data becomes STALE/UNKNOWN after the signed `as_of` plus `max-age-hours`; stale
-classifications cannot block or enter metadata rules. Cache facts cannot outlive
-that expiry; generation, freshness setting and the relay, hosting and booster choices partition the cache.
-`/cg local status`, `/cg providers`, `/cg doctor full` and `/cg explain <IP>` identify
-`connectionguard-intel`, observed types and manifest `as_of`. To fetch manually:
-`/cg local update connectionguard-intel`, requiring the existing local permission.
+The dashboard can switch Intel on or off and choose `relay`; `hosting`, `booster` and `p2p` are set in `config.yml` only.
 
-The coordinated Cloud settings are the Boolean `.enabled` and enum `.relay` only.
-Health/event ID: `connectionguard-intel`. Per-source optional `types` contains only
-observed true categories, at most five; `data_as_of` is the manifest epoch ms.
-Unknown fields are omitted. `hosting` is a local setting, not managed by Cloud. Allowed relay remains a
-NEGATIVE source with RELAY metadata. The Cloud schema accepting these optional
-fields must be deployed before integration; this adds dataset provenance, no
-new personal-data category. Full comparative acceptance of the exact new candidate
-remains pending; overlapping source/benchmark lists are not independent evidence.
+### Freshness and status
 
-## Evidence and freshness
+Data counts as stale, and therefore UNKNOWN, once the signed publication time plus `max-age-hours` has passed; stale data can neither block nor feed rules. A failed download keeps the last good data. `/cg local status`, `/cg providers` and `/cg doctor full` show the state, entry counts per list and the publication time; `/cg explain <IP>` names the Intel source and the types it found. `/cg local update connectionguard-intel` downloads now (permission `connectionguard.command.local`).
+
+### How the data is verified
+
+The bundled ECDSA P-256 key authenticates the exact manifest bytes with Java 8 `SHA256withECDSA`. The endpoint and trust key cannot be changed by YAML or Cloud; key rotation requires a plugin update. A bounded manifest (64 KiB) and signature (256 bytes) are verified before any lists are fetched. VPN, TOR, RELAY and HOSTING files must match the signed size, SHA-256 and record count. List limits are 4 MiB and 100,000 networks each. Evaluation-only, future-dated, rollback and malformed bundles are rejected.
+
+All lists activate together behind one atomic disk-generation pointer. Every load rechecks signature and file hashes. An update failure keeps the last good generation; an in-flight login never sees a partially replaced set. At startup, the saved data is verified on a separate worker, and Intel is UNKNOWN until that completes; logins never wait for it. Lookups in the lists take no HTTP worker and no lock.
+
+<a id="061-optional-intel-proxies"></a><a id="062-intel-labels"></a>
+
+The optional lists `PROXY` (`proxy.txt`) and the labels `BOOSTER`, `MOBILE` and `SHARED` (in `additional_lists` of the manifest) are verified the same way. A missing or broken optional list is skipped (`PROXY=SKIPPED` in the status) and never touches the base lists. A proxy hit is positive with type PROXY and takes priority over `relay: ALLOW`. The generation, the freshness setting and the relay, hosting and booster choices each get their own cache namespace, so a changed setting never reuses an older answer.
+
+In parallel voting mode, Intel takes part like any other source, and APIs may still be asked. A separately selected country service still runs its own check.
+
+## Your own lists and databases
+
+Operator-provided local sources are optional and off by default. They do not send player IPs to a detection API. A configured public list download contacts its host to fetch the list, without a player IP. No data subscription or automatic licence acceptance is performed. Attribution declares your actual data source and licence; it does not grant a licence or validate the accuracy of that source.
+
+### Evidence and freshness
 
 - A fresh VPN, PROXY, TOR or RELAY list membership contributes one positive generic VPN vote, with that specific
   classification. No membership means UNKNOWN / `NO_EVIDENCE`, **never a clean negative**. A list is not proof that
@@ -150,7 +82,7 @@ remains pending; overlapping source/benchmark lists are not independent evidence
   Expired source facts become UNKNOWN; still-fresh voting sources are reaggregated using the captured threshold,
   which is not lowered. Expired enrichment cannot erase an independent fresh positive.
 
-## Configuration
+### Configuration
 
 Use your own licensed list first. This example uses synthetic attribution placeholders, not a supplied production list:
 
@@ -200,7 +132,7 @@ and MMDB sources are not automatically fetched. Failures keep the previous sourc
 prevents publication, validated files remain staged; background publication retries once after one minute, and
 the log tells the operator to use `/cg local reload` if still busy. New data is only used after complete activation.
 
-## Import and activation
+### Import and activation
 
 All local commands require `connectionguard.command.local` on every platform; no file/network work starts without it.
 
@@ -223,7 +155,7 @@ Only the current owned content generation is retained on disk after a successful
 inbox files are left for the operator to manage. Unsupported atomic moves reject the operation rather than writing
 an in-place partial manifest.
 
-## Operator-provided MMDB
+### Operator-provided MMDB
 
 Add at most one GEO and one ASN source to `provider.local.sources`, with their actual attribution and license:
 
