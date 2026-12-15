@@ -821,6 +821,31 @@ class CloudSyncTest {
         assertEquals(1, next.getAsJsonObject("counters").get("allowed").getAsInt());
     }
 
+    private static DecisionObservation intelVpnLogin() {
+        Source intel = new Source("connectionguard-intel", Scope.VPN, DetectionObservation.positive(DetectionMetadata.empty()), 0, true, false);
+        return new DecisionObservation(Platform.VELOCITY, Phase.LOGIN, Mode.ENFORCE, IdentityTrust.AUTHENTICATED,
+                UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"), "203.0.113.24", Outcome.DENY, Reason.VPN_FLAG, Check.POSITIVE,
+                Check.KNOWN, System.currentTimeMillis(), 3, false, EnumSet.of(Flag.VPN), Collections.singletonList(intel), Collections.emptyList());
+    }
+
+    @Test void intelCountsGoOnlyToAnApiThatSaysItStoresThem() throws Exception {
+        startSync(Collections.emptyMap()); link(); // the reply does not mention Intel counts, like every API before 0.7.1
+        long before = DecisionObservers.delivered();
+        DecisionObservers.publish(intelVpnLogin()); awaitDelivered(before + 1);
+        CloudSync.runOnceForTest();
+        JsonObject older = syncs.poll(5, TimeUnit.SECONDS); assertNotNull(older);
+        JsonObject prefix = older.getAsJsonObject("signals").getAsJsonArray("prefixes").get(0).getAsJsonObject();
+        assertEquals(1, prefix.get("vpn").getAsLong(), "the signals still go");
+        for (String field : NetworkSignals.INTEL_FIELDS) assertFalse(prefix.has(field), field);
+        syncResponse = linkedWithConfig("null").replace("\"accept_events\":true", "\"accept_events\":true,\"accept_intel_counts\":true");
+        assertTrue(syncResponse.contains("accept_intel_counts"));
+        CloudSync.runOnceForTest(); syncs.clear(); // this reply says the API stores them
+        DecisionObservers.publish(intelVpnLogin()); awaitDelivered(before + 2);
+        CloudSync.runOnceForTest();
+        JsonObject newer = syncs.poll(5, TimeUnit.SECONDS); assertNotNull(newer);
+        assertEquals(1, newer.getAsJsonObject("signals").getAsJsonArray("prefixes").get(0).getAsJsonObject().get("intel_vpn").getAsLong());
+    }
+
     @Test void olderApiRejectingAllStatusExtensionsRetriesExactlyTheSameBatch() throws Exception {
         startSync(Collections.emptyMap()); link();
         long before = DecisionObservers.delivered();

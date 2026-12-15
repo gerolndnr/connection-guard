@@ -6,6 +6,7 @@
   "link_code": null,
   "link_url": null,
   "accept_events": true,
+  "accept_intel_counts": true,
   "commands": [
     {
       "id": "cmd_abcdefghijkl",

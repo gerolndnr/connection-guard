@@ -82,6 +82,11 @@ public final class CloudSync {
     private JsonObject pending;
     private final Object pendingLock = new Object();
     private boolean legacyStatus, legacyCoverageStatus, legacyHintStatus, legacySignals, legacyProbe, legacyNames;
+    /**
+     * The last reply said the API stores the Intel comparison counts of network signals. An older API does not reject
+     * them but drops every prefix that carries one, so they are sent only after a reply that says so.
+     */
+    private volatile boolean intelCountsAccepted;
     private static volatile boolean errorsUnsupported;
     private volatile boolean errorReportsEnabled;
     private volatile boolean signalsEnabled;
@@ -218,6 +223,11 @@ public final class CloudSync {
         if (body == null || !body.has("events")) return false;
         for (JsonElement e : body.getAsJsonArray("events")) if (e.getAsJsonObject().has("name")) return true;
         return false;
+    }
+    private static void stripIntelCounts(JsonObject body) {
+        if (body == null || !body.has("signals")) return;
+        for (JsonElement e : body.getAsJsonObject("signals").getAsJsonArray("prefixes"))
+            for (String field : NetworkSignals.INTEL_FIELDS) e.getAsJsonObject().remove(field);
     }
     private static void stripNames(JsonObject body) {
         if (body == null || !body.has("events")) return;
@@ -518,6 +528,8 @@ public final class CloudSync {
         JsonObject r = reply.body;
         applyLink(r);
         recorder.acceptEvents(claimed && r.get("accept_events").getAsBoolean());
+        JsonElement intelCounts = r.get("accept_intel_counts");
+        intelCountsAccepted = intelCounts != null && intelCounts.isJsonPrimitive() && intelCounts.getAsJsonPrimitive().isBoolean() && intelCounts.getAsBoolean();
         }
         JsonObject r = reply.body;
         JsonElement commands = r.get("commands");
@@ -618,6 +630,7 @@ public final class CloudSync {
         body.add("events", events);
         if (legacyNames) stripNames(body);
         if (batch.signals != null && !legacySignals && claimed && batch.signals.getAsJsonArray("prefixes").size() > 0) body.add("signals", batch.signals);
+        if (!intelCountsAccepted) stripIntelCounts(body);
         if (batch.probe != null && !legacyProbe && claimed && batch.probe.getAsJsonArray("counts").size() > 0) body.add("probe", batch.probe);
         JsonArray results = new JsonArray();
         synchronized (commandResults) { commandResults.forEach(results::add); commandResults.clear(); }
