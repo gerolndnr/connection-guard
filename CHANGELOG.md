@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Cloud
+
+- Network signals also count, per prefix, how Connection Guard Intel's answer compared with the other detection services asked for the same login: VPN logins Intel found, VPN logins another service found where Intel had nothing or knew the address only as hosting or relay, and of Intel's finds the ones another service confirmed, the other services found clean, or an access rule let in anyway. Connection Guard uses the counts to measure how many VPN logins Intel finds and misses; they are not published. Only counts, sent only when not zero, never an address or a service name; the same switch, `cloud.contribute-signals`, turns them off. They go only to a Cloud API that says it stores them, so an older self-hosted one keeps getting the signals without them. See [Privacy](docs/PRIVACY.md#network-signals).
+
 ## 0.7.0 — 2026-12-10
 
 ### Updates
