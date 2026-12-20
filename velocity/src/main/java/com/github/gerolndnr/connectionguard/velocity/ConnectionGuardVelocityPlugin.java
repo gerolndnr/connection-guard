@@ -184,6 +184,11 @@ public class ConnectionGuardVelocityPlugin {
             connectionProbes = new com.github.gerolndnr.connectionguard.core.probe.ConnectionProbes(threshold, line -> { if (explicit) logger.info(line); },
                     journal, reverseDns, explicit, counts, com.github.gerolndnr.connectionguard.core.cloud.CloudSync::contributesSignals);
             com.github.gerolndnr.connectionguard.core.cloud.CloudSync.attachProbeCounts(counts);
+            // From 0.7.1 also one cleaned record per login (cloud.contribute-probe-records, on with the network signals).
+            com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records = new com.github.gerolndnr.connectionguard.core.probe.ProbeRecords(
+                    journal::hash, com.github.gerolndnr.connectionguard.core.cloud.CloudSync::contributesProbeRecords);
+            counts.records(records);
+            com.github.gerolndnr.connectionguard.core.cloud.CloudSync.attachProbeRecords(records);
             com.github.gerolndnr.connectionguard.core.probe.ConnectionProbes probes = connectionProbes;
             com.github.gerolndnr.connectionguard.core.extensions.DecisionObservers.setExperiment(probes, probes::active);
             connectionProbeListener = new com.github.gerolndnr.connectionguard.velocity.listener.ConnectionProbeListener(this, connectionProbes);

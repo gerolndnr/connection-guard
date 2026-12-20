@@ -30,6 +30,8 @@ public final class CloudSync {
     private static volatile CloudSync current;
     /** The connection probe's counts (Velocity), sent with the network signals; null on other platforms. */
     private static volatile com.github.gerolndnr.connectionguard.core.probe.ProbeCounts probeCounts;
+    /** The connection probe's cleaned per-login records (Velocity, 0.7.1), sent after a sync; null on other platforms. */
+    private static volatile com.github.gerolndnr.connectionguard.core.probe.ProbeRecords probeRecords;
     private static ScheduledThreadPoolExecutor worker;
     private static boolean manualSyncRecorded;
     private static long lastManualSyncNanos;
@@ -86,6 +88,7 @@ public final class CloudSync {
     private volatile boolean errorReportsEnabled;
     private volatile boolean signalsEnabled;
     private volatile boolean signalsAutomatic;
+    private volatile boolean probeRecordsEnabled;
     private final CloudSignalDefaults signalDefaults;
     private boolean newIdentity;
     private boolean cleanupWarned;
@@ -103,6 +106,7 @@ public final class CloudSync {
         errorReportsEnabled = settings.errorReports && !errorsUnsupported;
         signalsEnabled = settings.contributeSignals;
         signalsAutomatic = settings.automaticSignals;
+        probeRecordsEnabled = settings.contributeProbeRecords;
         recorder.contributeSignals(contributing());
 
     }
@@ -130,7 +134,9 @@ public final class CloudSync {
                     current.errorReportsEnabled = next.errorReports && !errorsUnsupported;
                     current.signalsEnabled = next.contributeSignals;
                     current.signalsAutomatic = next.automaticSignals;
+                    current.probeRecordsEnabled = next.contributeProbeRecords;
                     current.recorder.contributeSignals(current.contributing());
+                    if (!contributesProbeRecords() && probeRecords != null) probeRecords.clear();
                     com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.configure(next.contributePlayerIntel);
                     synchronized (current.pendingLock) {
                         if (!current.errorReportsEnabled && current.pending != null) current.pending.remove("errors");
@@ -179,6 +185,7 @@ public final class CloudSync {
             sync.manualRequest = null;
         }
         sync.saveJoinNotices();
+        if (probeRecords != null) probeRecords.clear();
         com.github.gerolndnr.connectionguard.core.player.PlayerIntelUploads.stop();
         DecisionObservers.setInternal(null);
         sync.recorder.acceptEvents(false);
@@ -355,7 +362,7 @@ public final class CloudSync {
                 }
             }
             next = credentials == null ? install() : sync();
-            if (active() && lastError == null) { failures = 0; stateWriteWarned = false; }
+            if (active() && lastError == null) { failures = 0; stateWriteWarned = false; flushProbeRecords(); }
         } catch (IOException | RuntimeException failure) {
             if (!active()) return;
             failures++;
@@ -421,6 +428,17 @@ public final class CloudSync {
             lastError = null;
         }
         return r.get("next_sync_in").getAsLong();
+    }
+
+    /** After a sync: the queued connection-probe records, in their own requests and never on a login path. */
+    private void flushProbeRecords() {
+        com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records = probeRecords;
+        CloudCredentials held = credentials;
+        if (records == null || held == null || !claimed) return;
+        records.flush(request -> {
+            CloudClient.Reply reply = client.post("/v1/probe/records", request, held.bearer());
+            return new com.github.gerolndnr.connectionguard.core.probe.ProbeRecords.Reply(reply.status, reply.body);
+        }, System.currentTimeMillis());
     }
 
     private long tooOld() {
@@ -868,6 +886,12 @@ public final class CloudSync {
                 : sync.legacySignals ? "off until restart (older cloud API)" : "on (prefixes and counts only)"));
         if (probeCounts != null) lines.add("Connection-probe counts " + (!sync.contributing() ? "off (with network signals)"
                 : sync.legacyProbe ? "off until restart (older cloud API)" : "on (counts per measured trait and verdict only)"));
+        com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records = probeRecords;
+        if (records != null) lines.add("Connection-probe records " + (!sync.contributing() || sync.legacyProbe ? "off (with network signals)"
+                : !sync.probeRecordsEnabled ? "off (cloud.contribute-probe-records: false)"
+                : records.unsupported() ? "off until restart (cloud does not keep them)"
+                : "on (one record per login, no address, account or name; sent " + records.sent() + ", queued " + records.queued()
+                        + ", dropped " + records.dropped() + ")"));
         return lines;
     }
 
@@ -905,6 +929,14 @@ public final class CloudSync {
     /** Velocity: the connection probe's counts window, sent with the network signals. */
     public static void attachProbeCounts(com.github.gerolndnr.connectionguard.core.probe.ProbeCounts counts) { probeCounts = counts; }
     static com.github.gerolndnr.connectionguard.core.probe.ProbeCounts probeCounts() { return probeCounts; }
+    /** Velocity: the cleaned per-login records, sent after each sync while {@link #contributesProbeRecords()}. */
+    public static void attachProbeRecords(com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records) { probeRecords = records; }
+    static com.github.gerolndnr.connectionguard.core.probe.ProbeRecords probeRecords() { return probeRecords; }
+    /** Whether this server sends connection-probe records now: it contributes signals and cloud.contribute-probe-records is on. */
+    public static boolean contributesProbeRecords() {
+        CloudSync sync = current;
+        return contributesSignals() && sync != null && sync.probeRecordsEnabled;
+    }
     public static synchronized boolean isLinked() { return current != null && current.claimed; }
 
     /** Tests: run one loop iteration synchronously instead of waiting for the scheduler. */

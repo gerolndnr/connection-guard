@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "batch_id": "w1797724800000-3f2a9c1d-0",
+  "records": [
+    {
+      "hour": 1797746400,
+      "label": "vpn",
+      "joined": false,
+      "complete": false,
+      "days_running": 9,
+      "net": "5b1e0c7a9d2f4e18",
+      "net_accounts": 1,
+      "family": 4,
+      "behind_tcp_proxy": false,
+      "tcp": {
+        "peer_mss": 1380,
+        "mss_class": "wireguard",
+        "timestamps": true,
+        "sack": true,
+        "peer_wscale": 7,
+        "login_rtt_ms": 41,
+        "rtt_ms": 43,
+        "rttvar_ms": 31
+      },
+      "ping": {
+        "n": 0
+      },
+      "client": {
+        "protocol": 774,
+        "vhost": "name",
+        "handshake_to_login_ms": 30
+      },
+      "verdict": {
+        "phase": "PRE_AUTHENTICATION",
+        "outcome": "DENY",
+        "reason": "VPN_FLAG",
+        "vpn": "POSITIVE",
+        "geo": "NOT_CHECKED",
+        "flags": [
+          "VPN"
+        ],
+        "sources": [
+          {
+            "id": "connectionguard-intel",
+            "status": "POSITIVE",
+            "types": [
+              "VPN"
+            ]
+          }
+        ],
+        "asn": 9009,
+        "country": "NL"
+      }
+    },
+    {
+      "hour": 1797746400,
+      "label": "clean",
+      "joined": true,
+      "complete": true,
+      "days_running": 9,
+      "acct": "a91f03c2b7e45d60",
+      "new_acct": false,
+      "net": "0d4c2e9b71a3f586",
+      "net_accounts": 6,
+      "net_new_share": 0.17,
+      "net_ping_spread_ms": 4,
+      "family": 4,
+      "behind_tcp_proxy": false,
+      "tcp": {
+        "peer_mss": 1452,
+        "mss_class": "pppoe",
+        "timestamps": false,
+        "sack": true,
+        "peer_wscale": 8,
+        "login_rtt_ms": 18,
+        "rtt_ms": 19,
+        "rttvar_ms": 4
+      },
+      "ping": {
+        "n": 12,
+        "min_ms": 21,
+        "median_ms": 24,
+        "gap_ms": 2,
+        "proxy_suspected": false
+      },
+      "ptr": "residential",
+      "client": {
+        "protocol": 774,
+        "vhost": "name",
+        "brand": "vanilla",
+        "bedrock_os": "google",
+        "handshake_to_login_ms": 30,
+        "login_to_join_ms": 420,
+        "locale_country_match": true,
+        "skin_shared_3plus": false
+      },
+      "verdict": {
+        "phase": "PRE_AUTHENTICATION",
+        "outcome": "ALLOW",
+        "reason": "CHECKS_COMPLETE",
+        "vpn": "NEGATIVE",
+        "geo": "NOT_CHECKED",
+        "flags": [],
+        "sources": [
+          {
+            "id": "connectionguard-intel",
+            "status": "NEGATIVE"
+          }
+        ],
+        "asn": 3320,
+        "country": "DE"
+      }
+    }
+  ]
+}
