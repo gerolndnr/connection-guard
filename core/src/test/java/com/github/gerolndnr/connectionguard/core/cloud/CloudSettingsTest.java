@@ -35,6 +35,15 @@ class CloudSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> read(Collections.singletonMap("cloud.contribute-player-intel", "maybe"), Collections.emptyMap(), false));
     }
 
+    @Test void probeRecordsAreOnByDefaultButOnlyWithTheNetworkSignals() {
+        assertTrue(read(Collections.emptyMap(), Collections.emptyMap(), false).contributeProbeRecords);
+        assertFalse(read(Collections.singletonMap("cloud.contribute-probe-records", false), Collections.emptyMap(), false).contributeProbeRecords);
+        assertFalse(read(Collections.singletonMap("cloud.contribute-signals", false), Collections.emptyMap(), false).contributeProbeRecords);
+        Map<String, Object> cloudOff = new HashMap<>(); cloudOff.put("cloud.enabled", false);
+        assertFalse(read(cloudOff, Collections.emptyMap(), false).contributeProbeRecords);
+        assertThrows(IllegalArgumentException.class, () -> read(Collections.singletonMap("cloud.contribute-probe-records", "auto"), Collections.emptyMap(), false));
+    }
+
     @Test void everyOptOutWins() {
         Map<String, Object> off = new HashMap<>(); off.put("cloud.enabled", false);
         assertFalse(read(off, new HashMap<>(), false).enabled);

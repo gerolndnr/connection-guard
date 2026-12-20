@@ -21,6 +21,11 @@ public final class CloudSettings {
     /** Network signals for Connection Guard Intel: prefixes and counts, never addresses or players. */
     public final boolean contributeSignals;
     public final boolean automaticSignals;
+    /**
+     * Connection-probe records (Velocity, 0.7.1): one cleaned record per login, without address, account or name. On by
+     * default; takes effect only together with the network signals.
+     */
+    public final boolean contributeProbeRecords;
     /** Player Intelligence contributions of a linked server (logins of verified accounts, ban plugin punishments). */
     public final boolean contributePlayerIntel;
     /** Why the cloud is off, or null when enabled. */
@@ -28,9 +33,11 @@ public final class CloudSettings {
     public final URI endpoint;
     public final String networkToken;
 
-    private CloudSettings(boolean enabled, String disabledBy, URI endpoint, String networkToken, boolean reports, boolean signals, boolean automaticSignals, boolean playerIntel) {
+    private CloudSettings(boolean enabled, String disabledBy, URI endpoint, String networkToken, boolean reports, boolean signals, boolean automaticSignals,
+                          boolean playerIntel, boolean probeRecords) {
         this.enabled = enabled; this.errorReports = enabled && reports; this.disabledBy = disabledBy; this.endpoint = endpoint; this.networkToken = networkToken;
         this.contributeSignals = enabled && signals; this.automaticSignals = automaticSignals; this.contributePlayerIntel = enabled && playerIntel;
+        this.contributeProbeRecords = enabled && signals && probeRecords;
     }
 
     public static CloudSettings read(Function<String, Object> value, Function<String, String> environment, boolean disabledByCommand) {
@@ -48,13 +55,14 @@ public final class CloudSettings {
         Object intelChoice = value.apply("cloud.contribute-player-intel");
         boolean playerIntel = intelChoice == null || "auto".equalsIgnoreCase(String.valueOf(intelChoice).trim())
                 || GuardSettings.bool(value, "cloud.contribute-player-intel", true);
+        boolean probeRecords = GuardSettings.bool(value, "cloud.contribute-probe-records", true);
         String env = environment.apply(ENV_SWITCH);
         String property = environment.apply(PROPERTY_SWITCH);
-        if (isOff(env)) return new CloudSettings(false, "environment variable " + ENV_SWITCH, endpoint, token, reports, signals, automaticSignals, playerIntel);
-        if (isOff(property)) return new CloudSettings(false, "system property " + PROPERTY_SWITCH, endpoint, token, reports, signals, automaticSignals, playerIntel);
-        if (!GuardSettings.bool(value, "cloud.enabled", true)) return new CloudSettings(false, "cloud.enabled: false", endpoint, token, reports, signals, automaticSignals, playerIntel);
-        if (disabledByCommand) return new CloudSettings(false, "/cg cloud disable", endpoint, token, reports, signals, automaticSignals, playerIntel);
-        return new CloudSettings(true, null, endpoint, token, reports, signals, automaticSignals, playerIntel);
+        if (isOff(env)) return new CloudSettings(false, "environment variable " + ENV_SWITCH, endpoint, token, reports, signals, automaticSignals, playerIntel, probeRecords);
+        if (isOff(property)) return new CloudSettings(false, "system property " + PROPERTY_SWITCH, endpoint, token, reports, signals, automaticSignals, playerIntel, probeRecords);
+        if (!GuardSettings.bool(value, "cloud.enabled", true)) return new CloudSettings(false, "cloud.enabled: false", endpoint, token, reports, signals, automaticSignals, playerIntel, probeRecords);
+        if (disabledByCommand) return new CloudSettings(false, "/cg cloud disable", endpoint, token, reports, signals, automaticSignals, playerIntel, probeRecords);
+        return new CloudSettings(true, null, endpoint, token, reports, signals, automaticSignals, playerIntel, probeRecords);
     }
 
     public static CloudSettings read(Function<String, Object> value, boolean disabledByCommand) {

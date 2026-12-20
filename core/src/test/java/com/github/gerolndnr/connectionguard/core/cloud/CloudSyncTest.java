@@ -25,6 +25,8 @@ class CloudSyncTest {
     @TempDir Path dir;
     private HttpServer server;
     private final BlockingQueue<JsonObject> syncs = new LinkedBlockingQueue<>();
+    private final BlockingQueue<JsonObject> probeRecordBatches = new LinkedBlockingQueue<>();
+    private volatile int probeRecordsStatus = 200;
     private volatile String syncResponse;
     private volatile int syncStatus = 200;
     private volatile int installs;
@@ -58,6 +60,16 @@ class CloudSyncTest {
             }
             byte[] out = syncResponse.getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(syncStatus, out.length); ex.getResponseBody().write(out); ex.close();
+        });
+        server.createContext("/v1/probe/records", ex -> {
+            assertEquals("Bearer ins_AAAAAAAAAAAAAAAAAAAAAAAA.cgs_" + repeat('s', 48), ex.getRequestHeaders().getFirst("Authorization"));
+            JsonObject batch;
+            try (Reader r = new InputStreamReader(new GZIPInputStream(ex.getRequestBody()), StandardCharsets.UTF_8)) {
+                batch = new Gson().fromJson(r, JsonObject.class);
+            }
+            probeRecordBatches.add(batch);
+            byte[] out = ("{\"stored\":" + batch.getAsJsonArray("records").size() + ",\"dropped\":0,\"over_limit\":false}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(probeRecordsStatus, out.length); ex.getResponseBody().write(out); ex.close();
         });
         server.start();
         syncResponse = unclaimed();
@@ -444,6 +456,74 @@ class CloudSyncTest {
             CloudSync.runOnceForTest();
             JsonObject off = syncs.poll(5, TimeUnit.SECONDS); assertNotNull(off); assertFalse(off.has("probe"));
         } finally { CloudSync.attachProbeCounts(null); }
+    }
+
+    private static JsonObject rawProbeRecord(int i) {
+        JsonObject r = probeRecord(i, i < 2);
+        r.addProperty("t", 1_797_777_420L); r.addProperty("acct", String.format(Locale.ROOT, "%016x", 0xa000L + i));
+        JsonObject client = new JsonObject(); client.addProperty("locale", "de_DE"); client.addProperty("skin", "bbbbbbbbbbbbbbbb");
+        r.add("client", client);
+        return r;
+    }
+    private static com.github.gerolndnr.connectionguard.core.probe.ProbeRecords probeRecords() {
+        return new com.github.gerolndnr.connectionguard.core.probe.ProbeRecords(
+                (kind, value) -> String.format(Locale.ROOT, "%016x", (kind + value).hashCode() & 0xffffffffL), CloudSync::contributesProbeRecords);
+    }
+
+    @Test void linkedServersSendOneCleanedRecordPerLoginAfterTheSync() throws Exception {
+        com.github.gerolndnr.connectionguard.core.probe.ProbeCounts counts = new com.github.gerolndnr.connectionguard.core.probe.ProbeCounts();
+        com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records = probeRecords();
+        counts.records(records);
+        CloudSync.attachProbeCounts(counts); CloudSync.attachProbeRecords(records);
+        try {
+            startSync(Collections.emptyMap()); CloudSync.runOnceForTest();
+            assertFalse(CloudSync.contributesProbeRecords(), "unlinked servers send none");
+            link();
+            assertTrue(CloudSync.contributesProbeRecords());
+            for (int i = 0; i < 6; i++) counts.add(rawProbeRecord(i));
+            long before = DecisionObservers.delivered();
+            DecisionObservers.publish(observation(Outcome.DENY, Reason.VPN_FLAG, Flag.VPN)); awaitDelivered(before + 1);
+            CloudSync.runOnceForTest();
+            JsonObject sync = syncs.poll(5, TimeUnit.SECONDS); assertNotNull(sync);
+            assertTrue(sync.has("probe")); assertFalse(sync.toString().contains("\"records\""), "records never ride on the sync");
+            JsonObject batch = probeRecordBatches.poll(5, TimeUnit.SECONDS); assertNotNull(batch, "the records follow the sync");
+            assertEquals(1, batch.get("schema").getAsInt());
+            assertEquals(6, batch.getAsJsonArray("records").size());
+            String text = batch.toString();
+            for (String gone : new String[] { "0011223344556677", "000000000000a001", "de_DE", "bbbbbbbbbbbbbbbb", "\"t\"" })
+                assertFalse(text.contains(gone), gone + " left the server: " + text);
+            assertTrue(CloudSync.describeLines().stream().anyMatch(l -> l.startsWith("Connection-probe records on") && l.contains("sent 6")),
+                    CloudSync.describeLines().toString());
+            // Switched off: the next window sends counts only.
+            startSync(Collections.singletonMap("cloud.contribute-probe-records", false));
+            assertFalse(CloudSync.contributesProbeRecords());
+            assertTrue(CloudSync.describeLines().contains("Connection-probe records off (cloud.contribute-probe-records: false)"));
+            for (int i = 0; i < 6; i++) counts.add(rawProbeRecord(i));
+            before = DecisionObservers.delivered();
+            DecisionObservers.publish(observation(Outcome.DENY, Reason.VPN_FLAG, Flag.VPN)); awaitDelivered(before + 1);
+            CloudSync.runOnceForTest();
+            JsonObject countsOnly = syncs.poll(5, TimeUnit.SECONDS); assertNotNull(countsOnly); assertTrue(countsOnly.has("probe"));
+            assertNull(probeRecordBatches.poll(300, TimeUnit.MILLISECONDS));
+        } finally { CloudSync.attachProbeCounts(null); CloudSync.attachProbeRecords(null); }
+    }
+
+    @Test void aCloudThatKeepsNoRecordsTurnsThemOffUntilRestart() throws Exception {
+        com.github.gerolndnr.connectionguard.core.probe.ProbeCounts counts = new com.github.gerolndnr.connectionguard.core.probe.ProbeCounts();
+        com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records = probeRecords();
+        counts.records(records);
+        CloudSync.attachProbeCounts(counts); CloudSync.attachProbeRecords(records);
+        try {
+            startSync(Collections.emptyMap()); link();
+            probeRecordsStatus = 404;
+            for (int i = 0; i < 6; i++) counts.add(rawProbeRecord(i));
+            long before = DecisionObservers.delivered();
+            DecisionObservers.publish(observation(Outcome.DENY, Reason.VPN_FLAG, Flag.VPN)); awaitDelivered(before + 1);
+            CloudSync.runOnceForTest();
+            assertNotNull(probeRecordBatches.poll(5, TimeUnit.SECONDS));
+            assertTrue(records.unsupported());
+            assertTrue(CloudSync.describeLines().contains("Connection-probe records off until restart (cloud does not keep them)"));
+            assertTrue(CloudSync.contributesSignals(), "the counts go on");
+        } finally { probeRecordsStatus = 200; CloudSync.attachProbeCounts(null); CloudSync.attachProbeRecords(null); }
     }
 
     @Test void olderApiRejectingProbeCountsRetriesTheSameBatchWithoutThem() throws Exception {

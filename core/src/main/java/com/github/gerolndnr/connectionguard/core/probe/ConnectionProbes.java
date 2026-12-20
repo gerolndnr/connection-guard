@@ -349,7 +349,7 @@ public final class ConnectionProbes implements DecisionObserver {
         if (journal != null && journal.writesLines()) lines.add("Journal: " + journal.directory() + " lines=" + journal.written() + " dropped=" + journal.dropped()
                 + " never-joined=" + neverJoined.get() + " (local only, kept " + ProbeJournal.RETENTION_DAYS + " days)");
         if (counts != null) lines.add("Counts for Connection Guard Intel: " + (countingNow()
-                ? "on (signal values per verdict, sent every six hours; never a record, address or account)"
+                ? "on (signal values per verdict every six hours; per-login records without address or account: /cg cloud status)"
                 : "off (only linked servers that contribute network signals)"));
         probes.values().stream().filter(probe -> probe.latest != null).sorted(Comparator.comparing(probe -> probe.name)).limit(20)
                 .forEach(probe -> lines.add(probe.name + ": " + probe.assessment(thresholdMillis).describe()));

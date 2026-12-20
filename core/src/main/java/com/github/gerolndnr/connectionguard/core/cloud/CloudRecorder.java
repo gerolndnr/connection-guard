@@ -30,11 +30,15 @@ final class CloudRecorder implements NamedDecisionObserver {
     private final NetworkSignals signals = new NetworkSignals();
     private volatile boolean contributeSignals;
 
-    /** Network signals for Intel (cloud.contribute-signals); turning them off drops the current window and the probe counts. */
+    /** Network signals for Intel (cloud.contribute-signals); turning them off drops the current window, the probe counts and records. */
     void contributeSignals(boolean contribute) {
         synchronized (lock) {
             contributeSignals = contribute;
-            if (!contribute) { signals.drain(); ProbeCounts probe = CloudSync.probeCounts(); if (probe != null) probe.clear(); }
+            if (!contribute) {
+                signals.drain();
+                ProbeCounts probe = CloudSync.probeCounts(); if (probe != null) probe.clear();
+                com.github.gerolndnr.connectionguard.core.probe.ProbeRecords records = CloudSync.probeRecords(); if (records != null) records.clear();
+            }
         }
     }
 

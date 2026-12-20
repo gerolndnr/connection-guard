@@ -8,8 +8,9 @@ import java.util.*;
 
 /**
  * The connection probe's contribution to Connection Guard Intel: per sync window, how often each signal value occurred
- * on logins Connection Guard judged VPN, hosting, clean or could not judge. Only these counts leave the server, never a
- * record, hash, address, account or name. Records stay in memory for the window and are forgotten when it is drained;
+ * on logins Connection Guard judged VPN, hosting, clean or could not judge. The raw records never leave the server; from
+ * 0.7.1 {@link ProbeRecords} also sends one cleaned record per login, without address, account, name or exact time.
+ * Records stay in memory for the window and are forgotten when it is drained;
  * per-network signals (accounts per prefix, spread of their pings, a skin on several accounts) are computed from the
  * window's records first. A window with fewer than {@link #MIN_LOGINS} logins is held back and merged into the next one.
  * {@code ci/fixtures/connection-probe/analyze.py} computes the same signals from a local journal.
@@ -24,6 +25,10 @@ public final class ProbeCounts {
     private final List<JsonObject> records = new ArrayList<>();
     private final Map<String, Long> carried = new TreeMap<>();
     private long carriedLogins, overflow;
+    private volatile ProbeRecords cleaned;
+
+    /** Cleaned per-login records (0.7.1), handed each window as it closes; null for counts only. */
+    public void records(ProbeRecords records) { this.cleaned = records; }
 
     public synchronized void add(JsonObject record) {
         if (records.size() >= MAX_RECORDS) { overflow++; return; }
@@ -40,6 +45,8 @@ public final class ProbeCounts {
         Map<String, Long> counts = new TreeMap<>(carried);
         Map<String, Network> networks = networks(records);
         Map<String, Integer> skins = skins(records);
+        ProbeRecords sink = cleaned;
+        if (sink != null) sink.offer(records, networks, skins, System.currentTimeMillis());
         for (JsonObject record : records) {
             String label = label(record);
             add(counts, "all", "all", label);
