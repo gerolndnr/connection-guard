@@ -26,7 +26,7 @@ cloud:
   # Velocity, with network signals on: also one cleaned record per login with the measured
   # connection traits and the check's result. Never the address, prefix, account, name, skin,
   # language or exact time; account and prefix only as pseudonyms that change every week.
-  # Kept 90 days. See docs/CLOUD.md#connection-probe-counts-velocity.
+  # Kept 24 months. See docs/CLOUD.md#connection-probe-counts-velocity.
   contribute-probe-records: true
   # Player Intelligence contributions, only once this server is linked and an owner or admin of the
   # network accepted the agreement: for verified accounts the login (name, signed skin, and the
